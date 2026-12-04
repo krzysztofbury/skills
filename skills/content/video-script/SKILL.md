@@ -36,7 +36,12 @@ Resolve in this order: the user's instruction, then
    workload, a build, a deploy) and its real duration. Start each one early
    and fill its wait with explanation beats in a second pane or window, so
    the demo finishes while you talk. A wait no talk can fill becomes one
-   marked cut for the edit. Done when no beat waits idle on a running step.
+   marked cut for the edit. A live demo runs only what the source supplies
+   (its data, setup and commands); where the source has code but nothing to
+   run it on, the beat shows that code and its printed output on screen. A
+   demo needing data or setup the source lacks is an open question for the
+   user. Done when no beat waits idle on a running step and every on-screen
+   output is one the source prints.
 3. **Ground the beats.** State in one line what the viewer already knows.
    Each beat leans only on that line or on an idea an earlier beat
    introduced; a beat that needs an idea nothing has introduced gets a
@@ -46,9 +51,9 @@ Resolve in this order: the user's instruction, then
    each point under 15 words, and only the hook and the outro written word
    for word.
 5. **Check the commands.** Run every command the take uses when the
-   environment allows, in order, from a clean state; otherwise say which
-   ones you did not run. Done when each command in the script was run or is
-   listed as unverified.
+   environment allows, in order, from a clean state. Done when the
+   beat sheet's `Not run yet` line names every command you did not run,
+   or says `none`.
 6. **Hand over** the beat sheet. Offer titles, a description or Shorts as a
    separate follow-up only; Shorts are cut from the recording with
    `video-edit`.
@@ -62,6 +67,8 @@ One take, about <N> minutes. <One sentence on how the take flows, e.g. which
 step starts early and what fills its wait.>
 
 Viewer knows: <prerequisites, one line>.
+
+Not run yet: <commands not run before writing, or "none">.
 
 ## Before you hit record
 
