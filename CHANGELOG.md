@@ -5,6 +5,18 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.13.0] - 2026-12-04
+
+### Added
+
+- `video-script`: turns a blog post, notes or a demo into a one-page beat
+  sheet for a video recorded in one take. Steps with a wait (an agent run, a
+  workload) start early and explanation beats fill the wait; every fact
+  points to its source, a live demo runs only what the source supplies, and
+  every command is run or listed on the sheet's `Not run yet` line.
+  Channel name, sign-off, language and length come from
+  `~/.config/video-script/config.json`.
+
 ## [4.12.0] - 2026-11-26
 
 ### Added
