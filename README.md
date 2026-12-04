@@ -42,6 +42,7 @@ its own name, so the group does not change how a skill is invoked.
 | `agent-ops` | `retro` | Run a session retrospective that improves the project's rules and skills, with a ledger kept in the repository (`.agents/retro.jsonl`) or in SQLite; unattended runs propose changes as pull requests. |
 | `content` | `clipping-curator` | Turn clipped web articles into concise, reusable notes in a configurable folder and format. |
 | `content` | `plausible-insights` | Analyze Plausible Analytics traffic, content, and SEO for a configured site, through the Stats API or a Plausible MCP server. |
+| `content` | `video-script` | Write a one-page beat sheet for a video recorded in one take: long-running demo steps start early, facts only from the source. |
 | `content` | `video-edit` | Edit recorded footage from a word-level transcript: cuts, cards, subtitles, loudness, vertical Shorts, verified renders. |
 | `content` | `whatsapp-formatter` | Format concise, mobile-first WhatsApp messages. |
 | `personal` | `oura` | Summarize sleep, readiness, and activity from the Oura API or an Oura MCP server. |
