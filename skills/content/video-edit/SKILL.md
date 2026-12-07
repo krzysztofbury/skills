@@ -42,7 +42,10 @@ needs a Python with `opentimelineio`; without it the render skips that file.
    `work/preview.png` in seconds: the first and last frame of every planned
    segment through the real layout (crops, panels, the caption band on a
    short). Fix crops, scrolled screens and stale panels here, not after a render.
-7. **Render.** `python3 scripts/render.py <project>/edl.json`.
+7. **Render.** `python3 scripts/render.py <project>/edl.json`. After
+   subtitle-only `corrections` edits, pass `--subs-only` to rebuild `final.srt`
+   and re-burn `final_subs.mp4` from `work/program_raw.mkv` without re-rendering
+   `final.mp4`.
 8. **Verify.** `python3 scripts/verify.py <project>/edl.json`, then look at
    `work/review.png` and play every `LISTEN` cut (too little quiet kept around
    it in the source, so a word or breath may be clipped). `NOTE` lines compare
@@ -76,6 +79,9 @@ frames. `fps` is the target rate (sources are converted). Cards are
 
 Optional keys (full reference in the `render.py` docstring):
 
+- Multi-track recordings (for example separate synced `cam` and `screen` tracks
+  from OBS): a source entry may be `{"file": "/abs/cam.mp4", "transcript": "main"}`
+  so all tracks share one transcript without symlinks.
 - `corrections`: `[{"source", "start", "end", "text"}]` replaces the words in
   the window with `text` in the subtitles (a name Whisper misheard); `""`
   drops them (stutters). The audio is untouched.
@@ -134,12 +140,15 @@ trailers and clips for a 16:9 edit.
 
 1. Transcribe every source first (CPU large-v3-turbo runs at about 0.4x
    real time; run the batch in the background, one video after another).
-2. Map each source on a contact sheet (`fps=1/20,tile`): where the face is
-   full frame (intro, outro), where slides or an IDE run, where the webcam sits.
+2. Map each source on a contact sheet: `fps=1/20,tile` works on 720p/1080p,
+   while 4K HEVC is much faster sampled via a `-ss` seek loop (sequential decode
+   decodes every frame). Note where the face is full frame (intro, outro), where
+   slides or an IDE run, and where the webcam sits.
 3. List candidates with source window, estimated length, the one learning and
    the hook. A good one stands alone (no `<REF>` lines), has one idea, and
-   opens on a claim, a question or a surprising number. 35-60 s after jump
-   cuts; source windows of 60-80 s usually land there.
+   opens at `0.0 s` on a claim, a question, a concrete gotcha or a surprising
+   number (never chronological setup). 25-60 s after jump cuts; cut out setup
+   fluff and never cut to an empty terminal before its output prints.
 4. Rank by layout risk, not only by content. Face-only parts are safe; every
    new screen layout (slides, IDE, webcam position) needs one prototype
    rendered and checked before more shorts use it. Say plainly when a video
@@ -154,14 +163,18 @@ The best source for a short is a recording made for it. When planning new
 recordings, suggest tight takes for the moments meant to become shorts: a
 short script read straight through cuts cleaner than any excerpt.
 
-### Layout recipes (1280x720 sources)
+### Layout recipes (16:9 sources, 720p to 4K)
 
 | Source layout | View |
 |---|---|
-| Talking head | 4:5 crop around the face (576x720), width 1040, `punch` on |
-| IDE + small round webcam | code crop on top (about 640 px wide, 1.6x), result grid below, the bubble as a `circle` panel |
-| IDE + large webcam | code crop on top, the webcam as a large rect panel (about 700 px wide) below |
-| Slide + large webcam | slide crop on top (stop above any slide text the webcam hides), webcam panel below |
+| Talking head | Full-height portrait crop around the face (`~9:13` to `4:5`, for example `1580x2160` from 4K or `576x720` from 720p), width `1040`, filling `y ~ 290..1700`, `punch` on |
+| IDE + small round webcam | Only when two data panels stack (code top + result grid middle) with the `circle` bubble tucked below; never leave a blank lower half under a floating bubble |
+| IDE / terminal + large webcam | Full-width split screen: code/terminal crop on top (`width 1040`), full-width rectangular webcam directly below (`width 1040`, filling down to `y ~ 1700`), captions over the presenter's chest |
+| Slide + large webcam | Slide crop on top (stop above any slide text the webcam hides), full-width webcam panel below |
+
+- Check vertical fill on `preview.png`: panels should fill the safe area from
+  below the header (`y ~ 290`) down toward the bottom UI zone (`y ~ 1700`) so
+  half the frame is never blank canvas.
 
 - Crop a few pixels inside a webcam frame and outside it on the slide side,
   or a strip of the other panel shows.
@@ -247,6 +260,8 @@ YouTube publishes no target and turns loud uploads down), true peak aimed at
 | Later videos skipped in a batch loop | ffmpeg reads stdin; scripts use `-nostdin`, add it to your own loops too |
 | A still from a layout shows only the canvas | the overlay's first output frame comes before the panels' first frame; grab three frames and keep the last (`--preview` does) |
 | Level checks on the final cannot tell air from speech | normalising quiet footage to -14 LUFS lifts room tone near speech level; measure cut points on the source, as `verify.py` does |
+| Subtitle `TAIL` bleeds onto a Title or End card | `build_srt` now clamps cue ends before card boundaries (`hard_stops`); check cut boundaries in `final.srt` before burning |
+| `no flash frame` FAIL on static screen recordings | `signalstats` prints tiny deltas in scientific notation (`7.3e-05`), fixed in `verify.py`; 2-frame mouse-wheel scroll ticks on a completely static terminal can still spike `YAVG` - inspect consecutive frames before re-rendering |
 
 Whisper tends to drop fillers ("um", "uh"), so filler removal from the
 transcript alone is unreliable; look for short gaps and check them with

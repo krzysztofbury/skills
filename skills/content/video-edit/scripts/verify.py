@@ -54,7 +54,7 @@ def flash_frames(path):
     a single wrong frame, not motion or a cut (a cut changes once, a flash twice)."""
     out = ff(["-nostdin", "-i", str(path), "-vf", "scale=270:-2,format=gray,tblend=all_mode=difference,"
               "signalstats,metadata=print:key=lavfi.signalstats.YAVG", "-f", "null", "-"])
-    d = [float(v) for v in re.findall(r"YAVG=([0-9.]+)", out)]  # d[k]: change from frame k to k+1
+    d = [float(v) for v in re.findall(r"YAVG=([0-9.eE+-]+)", out)]  # d[k]: change from frame k to k+1
     return [k + 1 for k in range(1, len(d) - 2)
             if min(d[k], d[k + 1]) >= FLASH_DIFF
             and min(d[k], d[k + 1]) >= FLASH_RATIO * (max(d[k - 1], d[k + 2]) + 1)]
