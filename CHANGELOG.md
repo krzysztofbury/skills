@@ -5,6 +5,21 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.15.0] - 2026-12-07
+
+### Added
+
+- Installer target `--antigravity`: symlinks skills into
+  `~/.gemini/config/skills/`, links Antigravity hook scripts into
+  `~/.gemini/config/hooks/`, merges hook wiring into
+  `~/.gemini/config/hooks.json`, and writes the generated global rules to
+  `~/.gemini/config/AGENTS.md` (honoring `ANTIGRAVITY_CONFIG_DIR`).
+- Antigravity hooks under `hooks/antigravity/`: `command-guard.sh` (adapts
+  `run_command` PreToolUse calls to the shared command safety guards),
+  `guard-dashes.sh` (refuses added em/en dashes on `edit_file` and
+  `write_file`), `auto-lint.sh` (reports `ruff`, `sqlfluff`, and `shellcheck`
+  findings after edits), `hooks.json`, and `install-hooks.mjs`.
+
 ## [4.14.0] - 2026-12-07
 
 ### Added

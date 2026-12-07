@@ -1,11 +1,14 @@
 # Hooks
 
-`claude/` holds Claude Code hook scripts and `codex/` the Codex patch lint
-hook. They are optional, harness-specific, and not portable Agent Skills.
+`claude/` holds Claude Code hook scripts, `codex/` holds the Codex patch lint
+hook, and `antigravity/` holds Antigravity hooks and adapters. They are
+optional, harness-specific, and not portable Agent Skills.
 
 `scripts/install.sh --claude` links every `claude/*.sh` into
 `~/.claude/hooks/` and merges `claude/hooks.json` into
-`~/.claude/settings.json`; `--codex` does the same for Codex (see
+`~/.claude/settings.json`; `--codex` does the same for Codex and
+`--antigravity` links `antigravity/*.sh` into `~/.gemini/config/hooks/` and
+merges `antigravity/hooks.json` into `~/.gemini/config/hooks.json` (see
 [docs/INSTALL.md](../docs/INSTALL.md)). The PreToolUse hooks require `jq` and
 source `command-scan.sh` from the directory of the resolved script, so a
 symlinked hook finds it automatically; a copied hook needs the helper copied
@@ -25,6 +28,15 @@ next to it. A missing helper makes every Bash command ask for confirmation.
   works. No harness has a setting for this, so it is a hook.
 - `claude/auto-lint.sh` reports lint/format findings only. It never rewrites a
   user file. `codex/auto-lint.mjs` does the same for Codex `apply_patch`.
+- `antigravity/command-guard.sh` adapts Antigravity `run_command` PreToolUse
+  payloads to the shared `claude/` command guards (`block-dangerous.sh`,
+  `confirm-external-impact.sh`, `guard-readonly-postgres.sh`) and maps their
+  `ask` responses to `force_ask`. Note that user `hooks.json` hooks in
+  Antigravity fail open on runner errors (missing binary, timeout, invalid JSON).
+- `antigravity/guard-dashes.sh` refuses `edit_file` and `write_file` calls that
+  add em or en dashes (U+2014, U+2013).
+- `antigravity/auto-lint.sh` runs `ruff`, `sqlfluff`, and `shellcheck` after
+  `edit_file` and `write_file` and reports findings without modifying files.
 
 Agent attribution in commits and pull requests is a setting, not a hook:
 Claude Code's `attribution.commit`, `attribution.pr` and

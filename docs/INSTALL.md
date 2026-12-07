@@ -10,6 +10,7 @@ scripts/install.sh                 # every target
 scripts/install.sh --claude        # Claude Code only
 scripts/install.sh --agents        # Codex, OpenCode, and Gemini CLI shared skills and rules
 scripts/install.sh --codex         # adds the Codex lint hook (requires codex on PATH)
+scripts/install.sh --antigravity   # Antigravity skills, hooks, and rules (~/.gemini/config)
 scripts/install.sh --dry-run       # show what would change
 ```
 
@@ -22,6 +23,7 @@ Requires Node.js 20 or newer and `git` for git sources.
 | `--claude` | `~/.claude/skills/` | `~/.claude/hooks/*.sh`, merged into `~/.claude/settings.json`; `~/.claude/statusline-command.sh` | `~/.claude/CLAUDE.md`, or `~/.claude/AGENTS.md` with `--claude-rules-file AGENTS.md` |
 | `--agents` | `~/.agents/skills/` | none | `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md` |
 | `--codex` | as `--agents` | `$CODEX_HOME/hooks/auto-lint.mjs`, merged into `$CODEX_HOME/hooks.json` | as `--agents` |
+| `--antigravity` | `~/.gemini/config/skills/` | `~/.gemini/config/hooks/*.sh`, merged into `~/.gemini/config/hooks.json` | `~/.gemini/config/AGENTS.md` |
 
 Every target also links `~/.local/bin/agent-scratch`.
 

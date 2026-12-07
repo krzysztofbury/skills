@@ -16,12 +16,13 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const CLAUDE_RULES_FILES = ['CLAUDE.md', 'AGENTS.md'];
 const NAME = /^[a-z0-9][a-z0-9._-]*$/;
 
-const usage = `Usage: scripts/install.sh [--claude] [--codex] [--agents] [options]
+const usage = `Usage: scripts/install.sh [--claude] [--codex] [--agents] [--antigravity] [options]
 
 Without a target flag, installs every target.
   --claude               Skills, hooks, status line script, and rules for Claude Code.
   --codex                Rules, lint hook, and shared skills for Codex.
   --agents               Shared skills and rules for Codex, OpenCode, and Gemini CLI.
+  --antigravity          Skills, hooks, and rules for Antigravity (~/.gemini/config).
 
 Options:
   --sources FILE         JSON list of skill sources (default: this repository only).
@@ -39,7 +40,7 @@ Options:
 Links into ~/.local/bin/agent-scratch for every target.`;
 
 export function parseArgs(argv) {
-  const options = { claude: false, codex: false, agents: false, explicitCodex: false, sources: null, overlay: null, pruneRoots: [], dryRun: false, claudeRulesFile: 'CLAUDE.md' };
+  const options = { claude: false, codex: false, agents: false, antigravity: false, explicitCodex: false, sources: null, overlay: null, pruneRoots: [], dryRun: false, claudeRulesFile: 'CLAUDE.md' };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const value = () => {
@@ -50,6 +51,7 @@ export function parseArgs(argv) {
       case '--claude': options.claude = true; break;
       case '--codex': options.codex = true; options.explicitCodex = true; break;
       case '--agents': options.agents = true; break;
+      case '--antigravity': options.antigravity = true; break;
       case '--sources': options.sources = value(); break;
       case '--rules-overlay': options.overlay = value(); break;
       case '--claude-rules-file': {
@@ -66,8 +68,8 @@ export function parseArgs(argv) {
       default: throw new UsageError(`Unknown option: ${arg}`);
     }
   }
-  if (!options.claude && !options.codex && !options.agents) {
-    options.claude = options.codex = options.agents = true;
+  if (!options.claude && !options.codex && !options.agents && !options.antigravity) {
+    options.claude = options.codex = options.agents = options.antigravity = true;
   }
   return options;
 }
@@ -290,6 +292,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
 
   const home = env.HOME || homedir();
   const codexHome = env.CODEX_HOME || join(home, '.codex');
+  const antigravityConfig = env.ANTIGRAVITY_CONFIG_DIR || join(home, '.gemini/config');
   const cacheRoot = join(env.XDG_CACHE_HOME || join(home, '.cache'), 'agent-skills');
   const overlay = options.overlay ? resolve(expandHome(options.overlay, home)) : null;
   if (overlay && !existsSync(overlay)) { console.error(`Rules overlay not found: ${overlay}`); return 1; }
@@ -331,6 +334,15 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     installer.sync(join(home, '.agents/skills'), skills);
     installer.writeRules(rules, join(codexHome, 'AGENTS.md'));
     installer.writeRules(rules, join(home, '.config/opencode/AGENTS.md'));
+  }
+  if (options.antigravity) {
+    installer.sync(join(antigravityConfig, 'skills'), skills);
+    const antigravityHooks = new Map(readdirSync(join(repository, 'hooks/antigravity'))
+      .filter((name) => name.endsWith('.sh'))
+      .map((name) => [name, join(repository, 'hooks/antigravity', name)]));
+    installer.sync(join(antigravityConfig, 'hooks'), antigravityHooks);
+    installer.mergeHooks(join(repository, 'hooks/antigravity/install-hooks.mjs'), join(repository, 'hooks/antigravity/hooks.json'), join(antigravityConfig, 'hooks.json'));
+    installer.writeRules(rules, join(antigravityConfig, 'AGENTS.md'));
   }
   if (options.codex) {
     if (spawnSync('codex', ['--version']).status === 0) {
