@@ -5,6 +5,14 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.14.0] - 2026-12-07
+
+### Added
+
+- `pg-performance-advisor`: index review covers duplicate indexes and
+  foreign keys without a leading B-tree index. The queries are read-only,
+  and their rows stay review candidates.
+
 ## [4.13.0] - 2026-12-04
 
 ### Added

@@ -42,8 +42,9 @@ order. Stop when evidence identifies the primary bottleneck.
 ### Index Review
 
 Treat index-usage and schema results as review candidates, never automatic
-changes. Account for constraints, replica identity, partial indexes, statistics
-age, and workload coverage.
+changes. Include duplicate indexes and foreign keys without a leading index.
+Account for constraints, replica identity, partial indexes, statistics age, and
+workload coverage.
 
 ## Read-Only Query Rules
 
