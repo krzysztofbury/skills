@@ -1,9 +1,11 @@
 """Render an edit decision list (edl.json) into finished files.
 
-usage: python3 render.py <project>/edl.json [--preview]
+usage: python3 render.py <project>/edl.json [--preview | --subs-only]
 
---preview writes only work/preview.png: the first and last frame of every planned
-segment through the real layout, in seconds, to check before rendering.
+--preview    writes only work/preview.png: the first and last frame of every planned
+             segment through the real layout, in seconds, to check before rendering.
+--subs-only  rebuilds final.srt and re-burns final_subs.mp4 from work/program_raw.mkv
+             and work/render.json after editing corrections, without re-rendering final.mp4.
 
 Writes next to the EDL:
   final.mp4        clean cut, loudness -14 LUFS, for YouTube with final.srt
@@ -16,7 +18,7 @@ Writes next to the EDL:
 EDL fields (times in seconds, source time unless noted):
   name, language (Whisper code such as en or pl), fps, width, height
   brand:     optional path to a brand profile (see brand.example.json)
-  sources:   {"key": "/absolute/path.mp4", ...}
+  sources:   {"key": "/absolute/path.mp4" | {"file": "/abs/path.mp4", "transcript": "key_or_stem"}, ...}
   segments:  [{"source": key, "start": s, "end": e, "quote": "...", "reason": "..."}
               | {"card": "title" | "endcard", "duration": d, "vars": {...}}]
   bleeps:    [{"source": key, "start": s, "end": e, "mask": "K***a"}]
@@ -201,7 +203,23 @@ def words_for(transcripts_dir, src_path, corrections=()):
     return sorted(out)
 
 
-def jumpcut(segments, sources, transcripts, cfg):
+def resolve_sources(edl):
+    """Return (video_paths, transcript_paths) keyed by EDL source key.
+    A source value may be a path string or {"file": path, "transcript": source_key_or_stem}
+    so synced multi-track recordings (for example OBS cam/screen tracks) share one transcript."""
+    raw = edl["sources"]
+    sources = {k: Path(v["file"] if isinstance(v, dict) else v) for k, v in raw.items()}
+    transcript_src = {}
+    for k, v in raw.items():
+        if isinstance(v, dict) and v.get("transcript"):
+            t = v["transcript"]
+            transcript_src[k] = sources[t] if t in sources else Path(t)
+        else:
+            transcript_src[k] = sources[k]
+    return sources, transcript_src
+
+
+def jumpcut(segments, transcript_src, transcripts, cfg):
     """Split media segments at pauses of cfg min_pause or more, keeping cfg keep each side."""
     min_pause, keep = cfg.get("min_pause", 0.3), cfg.get("keep", 0.1)
     if keep * 2 >= min_pause:
@@ -212,7 +230,7 @@ def jumpcut(segments, sources, transcripts, cfg):
             out.append(seg)
             continue
         # Uncorrected words: a subtitle-only drop must not turn into a cut in the audio.
-        ws = [w for w in words_for(transcripts, sources[seg["source"]]) if seg["start"] <= w[0] < seg["end"]]
+        ws = [w for w in words_for(transcripts, transcript_src[seg["source"]]) if seg["start"] <= w[0] < seg["end"]]
         a = seg["start"]
         for w1, w2 in zip(ws, ws[1:]):
             if w2[0] - w1[1] >= min_pause:
@@ -283,6 +301,52 @@ def mask_word(text, mask):
     return text.replace(core, mask) if core else text
 
 
+def collect_words(timeline, transcripts, transcript_src, corrections, bleeps):
+    """Build output-timeline (start, end, text) tuples from rendered media timeline entries."""
+    words_out = []
+    for t in timeline:
+        if t["kind"] != "media":
+            continue
+        start, end, cursor = t["in"], t["out"], t["out_start"]
+        key = t["source"]
+        t_path = transcript_src.get(key, Path(t["file"]))
+        for ws, we, text in words_for(transcripts, t_path, corrections.get(key, [])):
+            if start - 0.05 <= ws < end - 0.02:  # a word belongs where it starts
+                we = min(we, end)
+                for b in bleeps:
+                    if b["source"] == key and ws < b["end"] and we > b["start"] and b.get("mask"):
+                        text = mask_word(text, b["mask"])
+                words_out.append((cursor + max(ws - start, 0), cursor + we - start, text))
+    return words_out
+
+
+def measure_loudnorm(program):
+    meas = run(["ffmpeg", "-hide_banner", "-i", str(program), "-af",
+                f"loudnorm={LOUDNESS}:print_format=json", "-f", "null", "-"]).stderr
+    m = json.loads(meas[meas.rindex("{"):meas.rindex("}") + 1])
+    norm = (f"loudnorm={LOUDNESS}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+            f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:"
+            f"offset={m['target_offset']}:linear=true,aresample=48000")
+    return m, norm
+
+
+def write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, timeline, words_out, caption_y):
+    hard_stops = [t["out_start"] for t in timeline if t["kind"] == "card"]
+    srt = d / "final.srt"
+    srt.write_text(subtitles.build_srt(words_out, hard_stops))
+    if edl.get("subtitles", True) and words_out:
+        if short:
+            ass = d / "final.ass"
+            y_at = lambda t: next(y for s, y in reversed(caption_y) if s <= t + 1e-6)  # noqa: E731
+            cuts = [t["out_start"] for t in timeline[1:]]
+            ass.write_text(shorts.build_ass(words_out, brand, cfg, w, h, y_at, cuts))
+            vf = f"subtitles={filter_path(ass)}:fontsdir={filter_path(shorts.FONT_CACHE)}"
+        else:
+            vf = f"subtitles={filter_path(srt)}:force_style='{SUB_STYLE}'"
+        run(["ffmpeg", "-v", "error", "-y", "-i", str(program), "-vf", vf, "-af", norm, *enc,
+             str(d / "final_subs.mp4")])
+
+
 def main():
     edl_path = Path(sys.argv[1]).resolve()
     edl = json.loads(edl_path.read_text())
@@ -297,7 +361,7 @@ def main():
     short = edl.get("format") == "short"
     fps = edl.get("fps", 25)
     w, h = edl.get("width", 1080 if short else 1920), edl.get("height", 1920 if short else 1080)
-    sources = {k: Path(v) for k, v in edl["sources"].items()}
+    sources, transcript_src = resolve_sources(edl)
     transcripts = d / edl.get("transcripts", "transcripts")
     corrections = {}
     for c in edl.get("corrections", []):
@@ -309,11 +373,32 @@ def main():
     if "--preview" in sys.argv:
         preview(segments, edl, brand, sources, cfg, short, fps, w, h, work)
         return
+    enc = ["-c:v", "libx264", "-crf", "18", "-preset", "slow", "-pix_fmt", "yuv420p",
+           "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart"]
+    if "--subs-only" in sys.argv:
+        r_path, program = work / "render.json", work / "program_raw.mkv"
+        if not r_path.is_file():
+            sys.exit(f"missing {r_path}; run a full render first")
+        summary = json.loads(r_path.read_text())
+        timeline = summary["timeline"]
+        caption_y = summary.get("caption_y") or [(0.0, cfg.get("caption_y", 1500))]
+        words_out = collect_words(timeline, transcripts, transcript_src, corrections, edl.get("bleeps", []))
+        hard_stops = [t["out_start"] for t in timeline if t["kind"] == "card"]
+        (d / "final.srt").write_text(subtitles.build_srt(words_out, hard_stops))
+        summary["cue_midpoints"] = subtitles.cue_midpoints(words_out)
+        r_path.write_text(json.dumps(summary, indent=2))
+        if edl.get("subtitles", True) and words_out:
+            if not program.is_file():
+                sys.exit(f"updated final.srt, but {program} is missing; run a full render to re-burn final_subs.mp4")
+            _, norm = measure_loudnorm(program)
+            write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, timeline, words_out, caption_y)
+        print(f"updated subtitles: {d / 'final.srt'}")
+        return
     if edl.get("jumpcut"):
-        segments = jumpcut(segments, sources, transcripts, edl["jumpcut"])
+        segments = jumpcut(segments, transcript_src, transcripts, edl["jumpcut"])
     caption_y = []  # (output start, y) per segment, for the short captions
 
-    parts, timeline, words_out, cursor = [], [], [], 0.0
+    parts, timeline, cursor = [], [], 0.0
     for i, seg in enumerate(segments):
         part = work / f"seg_{i:03}.mkv"
         if "card" in seg:
@@ -345,13 +430,6 @@ def main():
         timeline.append({"kind": "media", "source": seg["source"], "file": str(src), "in": start,
                          "out": end, "out_start": cursor, "duration": dur, "quote": seg.get("quote", ""),
                          "bleeps_out": [(cursor + a, cursor + z) for a, z in local]})
-        for ws, we, text in words_for(transcripts, src, corrections.get(seg["source"], [])):
-            if start - 0.05 <= ws < end - 0.02:  # a word belongs where it starts
-                we = min(we, end)
-                for b in edl.get("bleeps", []):
-                    if b["source"] == seg["source"] and ws < b["end"] and we > b["start"] and b.get("mask"):
-                        text = mask_word(text, b["mask"])
-                words_out.append((cursor + max(ws - start, 0), cursor + we - start, text))
         cursor += dur
         parts.append(part)
 
@@ -363,29 +441,11 @@ def main():
          str(program)])
 
     # Two-pass loudness on the joined program.
-    meas = run(["ffmpeg", "-hide_banner", "-i", str(program), "-af",
-                f"loudnorm={LOUDNESS}:print_format=json", "-f", "null", "-"]).stderr
-    m = json.loads(meas[meas.rindex("{"):meas.rindex("}") + 1])
-    norm = (f"loudnorm={LOUDNESS}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
-            f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:"
-            f"offset={m['target_offset']}:linear=true,aresample=48000")
-    enc = ["-c:v", "libx264", "-crf", "18", "-preset", "slow", "-pix_fmt", "yuv420p",
-           "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart"]
+    m, norm = measure_loudnorm(program)
     run(["ffmpeg", "-v", "error", "-y", "-i", str(program), "-af", norm, *enc, str(d / "final.mp4")])
 
-    srt = d / "final.srt"
-    srt.write_text(subtitles.build_srt(words_out))
-    if edl.get("subtitles", True) and words_out:
-        if short:
-            ass = d / "final.ass"
-            y_at = lambda t: next(y for s, y in reversed(caption_y) if s <= t + 1e-6)  # noqa: E731
-            cuts = [t["out_start"] for t in timeline[1:]]
-            ass.write_text(shorts.build_ass(words_out, brand, cfg, w, h, y_at, cuts))
-            vf = f"subtitles={filter_path(ass)}:fontsdir={filter_path(shorts.FONT_CACHE)}"
-        else:
-            vf = f"subtitles={filter_path(srt)}:force_style='{SUB_STYLE}'"
-        run(["ffmpeg", "-v", "error", "-y", "-i", str(program), "-vf", vf, "-af", norm, *enc,
-             str(d / "final_subs.mp4")])
+    words_out = collect_words(timeline, transcripts, transcript_src, corrections, edl.get("bleeps", []))
+    write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, timeline, words_out, caption_y)
 
     bleep_wav = work / "bleep.wav"
     run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=f={BLEEP_HZ}:r=48000:d=2",
@@ -393,8 +453,8 @@ def main():
     summary = {"duration": cursor, "fps": fps, "timeline": timeline,
                "cuts": [t["out_start"] for t in timeline[1:]],
                "bleeps_out": [b for t in timeline for b in t.get("bleeps_out", [])],
-               "cue_midpoints": subtitles.cue_midpoints(words_out), "bleep_wav": str(bleep_wav),
-               "loudness_in": m["input_i"]}
+               "cue_midpoints": subtitles.cue_midpoints(words_out), "caption_y": caption_y,
+               "bleep_wav": str(bleep_wav), "loudness_in": m["input_i"]}
     (work / "render.json").write_text(json.dumps(summary, indent=2))
     write_otio(d, edl, summary)
     print(f"rendered {cursor:.2f}s: {d / 'final.mp4'}")

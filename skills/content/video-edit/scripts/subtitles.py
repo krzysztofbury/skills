@@ -68,15 +68,21 @@ def timestamp(t):
     return f"{h:02}:{m:02}:{s:02},{ms:03}"
 
 
-def build_srt(words):
-    """words: (start, end, text) on the output timeline, in order."""
+def build_srt(words, hard_stops=()):
+    """words: (start, end, text) on the output timeline, in order.
+    hard_stops: timeline seconds (such as card starts) that a cue should end before."""
     cues = [c for s in _sentences(words) for c in _chunks(s)]
+    stops = sorted(hard_stops)
     blocks = []
     for i, c in enumerate(cues):
         start, end = c[0][0], max(c[-1][1] + TAIL, c[0][0] + MIN_DUR)
         if i + 1 < len(cues):
             nxt = cues[i + 1][0][0] - GAP
             end = max(nxt if nxt - end < CLOSE else min(end, nxt), start + GAP)
+        for s in stops:
+            if start < s and end > s - GAP:
+                end = max(s - GAP, c[-1][1], start + GAP)
+                break
         blocks.append(f"{i + 1}\n{timestamp(start)} --> {timestamp(end)}\n{wrap(_joined(c))}\n")
     return "\n".join(blocks)
 
