@@ -4,8 +4,8 @@
 
 This repository publishes portable Agent Skills, the hooks and rules that go
 with them, reusable prompts, optional harness and tool integrations, and the
-installer that links all of it into Claude Code, Codex, OpenCode, and Gemini
-CLI. `skills/` must remain portable across harnesses. `hooks/` and
+installer that links all of it into Claude Code, Codex, OpenCode, Gemini
+CLI, and Antigravity. `skills/` must remain portable across harnesses. `hooks/` and
 `integrations/` may use platform-specific behavior and must say so.
 
 ## Public By Default
@@ -42,6 +42,8 @@ repository and are linked next to these through an installer sources file
 - `hooks/claude/`: Claude Code hook scripts, `hooks.json` (the wiring the
   installer merges into settings), and the merge script.
 - `hooks/codex/`: the Codex patch lint hook, its wiring, and the merge script.
+- `hooks/antigravity/`: Antigravity command guard adapter, dash guard, lint
+  hook, wiring, and merge script.
 - `rules/AGENTS.md`: global base rules installed for every harness.
 - `integrations/<platform>/`: optional integrations, such as the Claude Code
   status line and the OpenDeck control surface.

@@ -1,0 +1,49 @@
+{
+  "skills-command-guards": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/config}/hooks/command-guard.sh\" block-dangerous.sh"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/config}/hooks/command-guard.sh\" confirm-external-impact.sh"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/config}/hooks/command-guard.sh\" guard-readonly-postgres.sh"
+          }
+        ]
+      }
+    ]
+  },
+  "skills-guard-dashes": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/config}/hooks/guard-dashes.sh\""
+          }
+        ]
+      }
+    ]
+  },
+  "skills-auto-lint": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/config}/hooks/auto-lint.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

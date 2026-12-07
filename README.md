@@ -2,7 +2,7 @@
 
 Portable, production-minded Agent Skills, the hooks and base rules that go
 with them, and an installer that links them into Claude Code, Codex, OpenCode,
-and Gemini CLI.
+Gemini CLI, and Antigravity.
 
 ## Contents
 

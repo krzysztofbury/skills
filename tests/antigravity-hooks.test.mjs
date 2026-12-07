@@ -1,0 +1,200 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const hooksDir = join(repository, 'hooks/antigravity');
+
+function workspace(t) {
+  const directory = mkdtempSync(join(tmpdir(), 'antigravity-hooks-test-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+function runBash(script, args, payload, env = process.env) {
+  const result = spawnSync('/bin/bash', [script, ...args], {
+    input: JSON.stringify(payload),
+    env,
+    encoding: 'utf8',
+    timeout: 15000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test('command-guard adapts safe and dangerous run_command calls', (t) => {
+  const dir = workspace(t);
+  const guard = join(hooksDir, 'command-guard.sh');
+
+  const safe = runBash(guard, ['block-dangerous.sh'], {
+    toolCall: { id: 't1', name: 'run_command', args: { CommandLine: 'ls -la' } },
+    cwd: dir,
+    conversationId: 'conv-1',
+  });
+  assert.deepEqual(safe, { decision: 'allow' });
+
+  const dangerous = runBash(guard, ['block-dangerous.sh'], {
+    toolCall: { id: 't2', name: 'run_command', args: { CommandLine: 'rm -rf /tmp/some-dir' } },
+    cwd: dir,
+    conversationId: 'conv-1',
+  });
+  assert.equal(dangerous.decision, 'force_ask');
+  assert.match(dangerous.reason, /rm deletes files/);
+
+  const external = runBash(guard, ['confirm-external-impact.sh'], {
+    toolCall: { id: 't3', name: 'run_command', args: { CommandLine: 'npm publish' } },
+    cwd: dir,
+    conversationId: 'conv-1',
+  });
+  assert.equal(external.decision, 'force_ask');
+  assert.match(external.reason, /publish|deploy|remote/i);
+
+  const readonlyPsql = runBash(guard, ['guard-readonly-postgres.sh'], {
+    toolCall: { id: 't4', name: 'run_command', args: { CommandLine: 'psql -h localhost -d app -c "SELECT 1;"' } },
+    cwd: dir,
+    conversationId: 'conv-1',
+  });
+  assert.deepEqual(readonlyPsql, { decision: 'allow' });
+
+  const mutatingPsql = runBash(guard, ['guard-readonly-postgres.sh'], {
+    toolCall: { id: 't5', name: 'run_command', args: { CommandLine: 'psql -h localhost -d app -c "DELETE FROM users;"' } },
+    cwd: dir,
+    conversationId: 'conv-1',
+  });
+  assert.equal(mutatingPsql.decision, 'force_ask');
+});
+
+test('command-guard works when invoked through a symlink and fails safe on missing target', (t) => {
+  const dir = workspace(t);
+  const link = join(dir, 'command-guard.sh');
+  symlinkSync(join(hooksDir, 'command-guard.sh'), link);
+
+  const safe = runBash(link, ['block-dangerous.sh'], {
+    toolCall: { id: 't1', name: 'run_command', args: { CommandLine: 'git status' } },
+    cwd: dir,
+    conversationId: 'conv-1',
+  });
+  assert.deepEqual(safe, { decision: 'allow' });
+
+  const missing = runBash(link, ['does-not-exist.sh'], {
+    toolCall: { id: 't2', name: 'run_command', args: { CommandLine: 'git status' } },
+    cwd: dir,
+    conversationId: 'conv-1',
+  });
+  assert.equal(missing.decision, 'force_ask');
+});
+
+test('guard-dashes blocks added em/en dashes and allows neutral or hyphenated edits', (t) => {
+  const dir = workspace(t);
+  const guard = join(hooksDir, 'guard-dashes.sh');
+
+  const cleanEdit = runBash(guard, [], {
+    toolCall: { name: 'edit_file', args: { Path: join(dir, 'a.md'), Target: 'a - b', Replacement: 'a - c' } },
+  });
+  assert.deepEqual(cleanEdit, { decision: 'allow' });
+
+  const badEdit = runBash(guard, [], {
+    toolCall: { name: 'edit_file', args: { Path: join(dir, 'a.md'), Target: 'a - b', Replacement: 'a \u2014 b' } },
+  });
+  assert.equal(badEdit.decision, 'deny');
+  assert.match(badEdit.reason, /adds 1 em\/en dash/);
+
+  const badMultiEdit = runBash(guard, [], {
+    toolCall: {
+      name: 'edit_file',
+      args: {
+        Path: join(dir, 'a.md'),
+        Edits: [
+          { Target: 'x', Replacement: 'x\u2013y' },
+          { Target: 'a\u2014b', Replacement: 'a\u2014c' },
+        ],
+      },
+    },
+  });
+  assert.equal(badMultiEdit.decision, 'deny');
+  assert.match(badMultiEdit.reason, /adds 1 em\/en dash/);
+
+  const existingFile = join(dir, 'existing.md');
+  writeFileSync(existingFile, 'already has \u2014 one dash\n');
+  const preserveExisting = runBash(guard, [], {
+    toolCall: { name: 'write_file', args: { Path: existingFile, Content: 'still has \u2014 one dash\n' } },
+  });
+  assert.deepEqual(preserveExisting, { decision: 'allow' });
+
+  const appendDash = runBash(guard, [], {
+    toolCall: { name: 'write_file', args: { Path: existingFile, Content: 'appended \u2014 dash\n', Append: true } },
+  });
+  assert.equal(appendDash.decision, 'deny');
+});
+
+test('auto-lint returns empty object when clean or errored and overwriteResult on findings', (t) => {
+  const dir = workspace(t);
+  const lint = join(hooksDir, 'auto-lint.sh');
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  const fakeShellcheck = join(bin, 'shellcheck');
+  writeFileSync(fakeShellcheck, '#!/usr/bin/env bash\necho "SC2086: Double quote to prevent globbing." >&2\nexit 1\n');
+  chmodSync(fakeShellcheck, 0o755);
+
+  const scriptFile = join(dir, 'demo.sh');
+  writeFileSync(scriptFile, '#!/usr/bin/env bash\necho $foo\n');
+
+  const withFindings = runBash(lint, [], {
+    toolCall: { name: 'write_file', args: { Path: scriptFile } },
+  }, { ...process.env, PATH: `${bin}:${process.env.PATH}` });
+  assert.match(withFindings.overwriteResult, /SC2086/);
+
+  const erroredTool = runBash(lint, [], {
+    toolCall: { name: 'write_file', args: { Path: scriptFile } },
+    error: 'permission denied',
+  }, { ...process.env, PATH: `${bin}:${process.env.PATH}` });
+  assert.deepEqual(erroredTool, {});
+
+  const nonLinted = join(dir, 'notes.txt');
+  writeFileSync(nonLinted, 'hello\n');
+  const clean = runBash(lint, [], {
+    toolCall: { name: 'write_file', args: { Path: nonLinted } },
+  });
+  assert.deepEqual(clean, {});
+});
+
+test('install-hooks merges Antigravity hooks idempotently, preserves custom hooks, and rejects conflicts', (t) => {
+  const dir = workspace(t);
+  const installer = join(hooksDir, 'install-hooks.mjs');
+  const source = join(hooksDir, 'hooks.json');
+  const target = join(dir, 'hooks.json');
+
+  writeFileSync(target, JSON.stringify({ custom: { Stop: [{ type: 'command', command: 'echo ok' }] } }, null, 2));
+  const first = spawnSync(process.execPath, [installer, source, target], { encoding: 'utf8' });
+  assert.equal(first.status, 0, first.stderr);
+  const merged = JSON.parse(readFileSync(target, 'utf8'));
+  assert.ok(merged.custom);
+  assert.ok(merged['skills-command-guards']);
+  assert.ok(merged['skills-guard-dashes']);
+  assert.ok(merged['skills-auto-lint']);
+
+  const second = spawnSync(process.execPath, [installer, source, target], { encoding: 'utf8' });
+  assert.equal(second.status, 0, second.stderr);
+  assert.match(second.stdout, /already configured/);
+
+  merged['skills-guard-dashes'] = { enabled: false };
+  writeFileSync(target, JSON.stringify(merged, null, 2));
+  const conflict = spawnSync(process.execPath, [installer, source, target], { encoding: 'utf8' });
+  assert.notEqual(conflict.status, 0);
+  assert.match(conflict.stderr, /Conflict:/);
+
+  const linkTarget = join(dir, 'linked-hooks.json');
+  const realTarget = join(dir, 'real.json');
+  writeFileSync(realTarget, '{}');
+  symlinkSync(realTarget, linkTarget);
+  const symlinkConflict = spawnSync(process.execPath, [installer, source, linkTarget], { encoding: 'utf8' });
+  assert.notEqual(symlinkConflict.status, 0);
+  assert.match(symlinkConflict.stderr, /symlink/);
+  assert.equal(existsSync(realTarget), true);
+});
