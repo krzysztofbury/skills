@@ -1,11 +1,15 @@
 """Render an edit decision list (edl.json) into finished files.
 
-usage: python3 render.py <project>/edl.json [--preview | --subs-only]
+usage: python3 render.py <project>/edl.json [--preview | --subs-only | --prune-work] [--clean-work]
 
 --preview    writes only work/preview.png: the first and last frame of every planned
              segment through the real layout, in seconds, to check before rendering.
 --subs-only  rebuilds final.srt and re-burns final_subs.mp4 from work/program_raw.mkv
              and work/render.json after editing corrections, without re-rendering final.mp4.
+--clean-work removes intermediate work/ files (seg_*.mkv, concat.txt, program_raw.mkv)
+             after a full render completes, keeping render.json, bleep.wav and review sheets.
+--prune-work removes those same intermediate work/ files without rendering (useful after
+             a --subs-only pass is done).
 
 Writes next to the EDL:
   final.mp4        clean cut, loudness -14 LUFS, for YouTube with final.srt
@@ -347,16 +351,38 @@ def write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, tim
              str(d / "final_subs.mp4")])
 
 
+def clean_work(work):
+    """Remove large lossless render intermediates while keeping render.json, bleep.wav and sheets."""
+    removed = 0
+    if work.is_symlink() or not work.is_dir():
+        return 0
+    targets = list(work.glob("seg_*.mkv")) + [work / "concat.txt", work / "program_raw.mkv"]
+    for path in targets:
+        if path.is_file() or path.is_symlink():
+            path.unlink()
+            removed += 1
+    return removed
+
+
 def main():
-    edl_path = Path(sys.argv[1]).resolve()
-    edl = json.loads(edl_path.read_text())
+    positional = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(positional) != 1:
+        sys.exit("usage: python3 render.py <project>/edl.json [--preview | --subs-only | --prune-work] [--clean-work]")
+    edl_path = Path(positional[0]).resolve()
+    if not edl_path.is_file():
+        sys.exit(f"EDL file not found: {edl_path}")
     d = edl_path.parent
+    work = d / "work"
+    if "--prune-work" in sys.argv:
+        n = clean_work(work)
+        print(f"pruned {n} intermediate file(s) from {work}")
+        return
+    edl = json.loads(edl_path.read_text())
     brand = load_brand(edl, d)
     lang = edl.get("language")
     if not lang or (brand.get("languages") and lang not in brand["languages"]):
         sys.exit(f"language {lang!r} not allowed; brand allows {brand.get('languages') or 'any, but set one'}")
     print(f"brand: {brand['_path']}")
-    work = d / "work"
     work.mkdir(exist_ok=True)
     short = edl.get("format") == "short"
     fps = edl.get("fps", 25)
@@ -392,6 +418,9 @@ def main():
                 sys.exit(f"updated final.srt, but {program} is missing; run a full render to re-burn final_subs.mp4")
             _, norm = measure_loudnorm(program)
             write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, timeline, words_out, caption_y)
+        if "--clean-work" in sys.argv:
+            n = clean_work(work)
+            print(f"cleaned {n} intermediate file(s) from {work}")
         print(f"updated subtitles: {d / 'final.srt'}")
         return
     if edl.get("jumpcut"):
@@ -457,6 +486,9 @@ def main():
                "bleep_wav": str(bleep_wav), "loudness_in": m["input_i"]}
     (work / "render.json").write_text(json.dumps(summary, indent=2))
     write_otio(d, edl, summary)
+    if "--clean-work" in sys.argv:
+        n = clean_work(work)
+        print(f"cleaned {n} intermediate file(s) from {work}")
     print(f"rendered {cursor:.2f}s: {d / 'final.mp4'}")
 
 

@@ -5,6 +5,23 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.21.0] - 2026-12-08
+
+### Added
+
+- `hooks/antigravity/command-guard.sh`: registers `<artifactDirectoryPath>/scratch`
+  (when it is an existing, owned non-symlink directory) in
+  `CLAUDE_HOOK_DISPOSABLE_ROOTS` so cleaning up session scratch files passes
+  `block-dangerous.sh`. Passes `permission_mode: "auto"` when Antigravity CLI
+  `settings.json` has `agentMode: "auto"` (and `toolPermission` is not
+  `"strict"`), honoring `ANTIGRAVITY_HOOK_AUTO_DEFER`, `CLAUDE_HOOK_AUTO_DEFER`,
+  or `${XDG_CONFIG_HOME:-~/.config}/claude-hooks/auto-defer` for
+  `confirm-external-impact.sh`.
+- `video-edit`: `render.py` now supports `--clean-work` (remove lossless render
+  intermediates at the end of a full render) and `--prune-work` (remove
+  intermediates standalone after `--subs-only` passes), keeping `render.json`,
+  `bleep.wav`, and review sheets intact without chaining `rm` in the shell.
+
 ## [4.20.1] - 2026-12-08
 
 ### Fixed
