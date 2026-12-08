@@ -5,7 +5,7 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
-## [4.16.0] - 2026-12-08
+## [4.18.0] - 2026-12-08
 
 ### Added
 
@@ -43,6 +43,29 @@ section for that version becomes the GitHub release notes. See
   `agent-merge <N> --head <SHA>` (without `--update`) when it is installed,
   and posts the tool's stop line as `UPDATE` or `ESCALATE` when it does not
   merge.
+
+## [4.17.0] - 2026-12-08
+
+### Added
+
+- OpenDeck Agents plugin (`v2.1.0`): generalized `"source": "omarchy"` support
+  for reading any Omarchy agent usage record (`claude`, `agy`/Gemini, `grok`,
+  `codex`, etc.) with per-provider quota keys, an auto-discovered multi-provider
+  Quota Watch key (`provider: "all"`) honoring `order.json` and mirroring
+  Omarchy's `<= 10%` remaining bar alert, combined multi-provider activity
+  totals, and harness badges (`CLD`, `AGY`, `GRK`, `CDX`, `OC`) on Herdr
+  session and pulse cards. Legacy `"source": "claude"` remains supported.
+
+## [4.16.0] - 2026-12-08
+
+### Added
+
+- Antigravity CLI status line script (`integrations/antigravity/statusline-command.sh`):
+  renders live model, context window percentage, session input/output token counts,
+  estimated or reported cost, workspace directory and git branch, effort, cycle mode,
+  task count, and cached quota bars (`~/.gemini/config/cache/statusline-quotas.json`).
+- Installer `--antigravity` now symlinks `~/.gemini/config/statusline-command.sh` to
+  `integrations/antigravity/statusline-command.sh`.
 
 ## [4.15.0] - 2026-12-07
 

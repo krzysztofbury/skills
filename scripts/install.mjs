@@ -22,7 +22,7 @@ Without a target flag, installs every target.
   --claude               Skills, hooks, status line script, and rules for Claude Code.
   --codex                Rules, lint hook, and shared skills for Codex.
   --agents               Shared skills and rules for Codex, OpenCode, and Gemini CLI.
-  --antigravity          Skills, hooks, and rules for Antigravity (~/.gemini/config).
+  --antigravity          Skills, hooks, status line script, and rules for Antigravity (~/.gemini/config).
 
 Options:
   --sources FILE         JSON list of skill sources (default: this repository only).
@@ -343,6 +343,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
       .map((name) => [name, join(repository, 'hooks/antigravity', name)]));
     installer.sync(join(antigravityConfig, 'hooks'), antigravityHooks);
     installer.mergeHooks(join(repository, 'hooks/antigravity/install-hooks.mjs'), join(repository, 'hooks/antigravity/hooks.json'), join(antigravityConfig, 'hooks.json'));
+    installer.link(join(repository, 'integrations/antigravity/statusline-command.sh'), join(antigravityConfig, 'statusline-command.sh'));
     installer.writeRules(rules, join(antigravityConfig, 'AGENTS.md'));
   }
   if (options.codex) {

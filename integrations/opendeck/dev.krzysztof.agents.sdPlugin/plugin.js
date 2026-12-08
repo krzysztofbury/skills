@@ -41,17 +41,45 @@ let latestQuotaError;
 let lastQuotaRefresh = 0;
 let activityRefreshPending = false;
 const activityByHours = new Map();
-let latestClaudeRecord;
-let latestClaudeRecordError;
-let claudeRefreshPending = false;
+const latestOmarchyRecords = new Map();
+const omarchyRefreshPending = new Set();
 const commandStates = new Map();
 
-// Omarchy's agents panel rewrites the Claude record every 15 minutes, so twice
+// Omarchy's agents panel rewrites usage records every 15 minutes, so twice
 // that is stale.
-const CLAUDE_STALE_MS = 30 * 60_000;
-const CLAUDE_QUOTA_WINDOWS = Object.freeze([
-  { label: '5H', match: /5-hour/i },
+const OMARCHY_STALE_MS = 30 * 60_000;
+const OMARCHY_PROVIDER_ID = /^[a-z0-9][a-z0-9_-]*$/;
+const OMARCHY_PROVIDER_NAMES = Object.freeze({
+  claude: 'CLAUDE',
+  agy: 'GEMINI',
+  grok: 'GROK',
+  codex: 'CODEX',
+  opencode: 'OPENCODE',
+  cursor: 'CURSOR',
+  copilot: 'COPILOT',
+  kimi: 'KIMI',
+  muse: 'MUSE',
+});
+const OMARCHY_PROVIDER_TAGS = Object.freeze({
+  claude: 'CLD',
+  agy: 'GEM',
+  grok: 'GRK',
+  codex: 'CDX',
+  opencode: 'OC',
+  cursor: 'CUR',
+  copilot: 'COP',
+  kimi: 'KIM',
+  muse: 'MUS',
+});
+const OMARCHY_QUOTA_WINDOWS = Object.freeze([
+  { label: '5H', match: /5-hour|^session\b/i },
   { label: '7D', match: /^weekly \(7-day\)$/i },
+  { label: 'WK', match: /^weekly$/i },
+  { label: 'MO', match: /^monthly\b/i },
+  { label: '1D', match: /^daily\b/i },
+  { label: '5H', match: /^rolling\b/i },
+  { label: '1H', match: /^hourly\b/i },
+  { label: 'CAP', match: /^spend limit$/i },
 ]);
 
 function parseArgs(argv = process.argv.slice(2)) {
@@ -78,9 +106,15 @@ function truncate(value, length) {
   return text.length <= length ? text : `${text.slice(0, Math.max(0, length - 1))}.`;
 }
 
-function renderCard({ accent, title, main, footer, focused = false }) {
+function renderCard({ accent, title, main, footer, badge = '', focused = false }) {
   const ring = focused
     ? `<rect x="2" y="2" width="68" height="68" rx="13" fill="none" stroke="#7dd3fc" stroke-width="2"/>`
+    : '';
+  const mainY = badge ? 38 : 43;
+  const mainSize = badge ? 12 : 13;
+  const footerY = badge ? 61 : 59;
+  const badgeLine = badge
+    ? `<text x="36" y="50" text-anchor="middle" fill="#7dd3fc" font-family="sans-serif" font-size="7" font-weight="700">${escapeXml(badge)}</text>`
     : '';
   return `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72">
   <rect width="72" height="72" rx="14" fill="${COLORS.background}"/>
@@ -88,9 +122,27 @@ function renderCard({ accent, title, main, footer, focused = false }) {
   <rect x="4" y="4" width="64" height="5" rx="2.5" fill="${accent}"/>
   ${ring}
   <text x="36" y="22" text-anchor="middle" fill="${COLORS.muted}" font-family="sans-serif" font-size="8" font-weight="700">${escapeXml(title)}</text>
-  <text x="36" y="43" text-anchor="middle" fill="${COLORS.text}" font-family="sans-serif" font-size="13" font-weight="800">${escapeXml(main)}</text>
-  <text x="36" y="59" text-anchor="middle" fill="${COLORS.muted}" font-family="sans-serif" font-size="7">${escapeXml(footer)}</text>
+  <text x="36" y="${mainY}" text-anchor="middle" fill="${COLORS.text}" font-family="sans-serif" font-size="${mainSize}" font-weight="800">${escapeXml(main)}</text>
+  ${badgeLine}
+  <text x="36" y="${footerY}" text-anchor="middle" fill="${COLORS.muted}" font-family="sans-serif" font-size="7">${escapeXml(footer)}</text>
 </svg>`).toString('base64')}`;
+}
+
+function harnessTag(program) {
+  const raw = String(program || '').trim();
+  if (!raw || /^agent$/i.test(raw)) return '';
+  if (/claude/i.test(raw)) return 'CLD';
+  if (/agy|antigravity|gemini/i.test(raw)) return 'AGY';
+  if (/grok/i.test(raw)) return 'GRK';
+  if (/codex/i.test(raw)) return 'CDX';
+  if (/opencode/i.test(raw)) return 'OC';
+  if (/cursor/i.test(raw)) return 'CUR';
+  if (/copilot/i.test(raw)) return 'COP';
+  if (/^pi$/i.test(raw)) return 'PI';
+  if (/^omp$/i.test(raw)) return 'OMP';
+  if (/kimi/i.test(raw)) return 'KIM';
+  if (/muse/i.test(raw)) return 'MUS';
+  return truncate(raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase(), 4);
 }
 
 function compactNumber(value) {
@@ -189,11 +241,17 @@ function renderPulse(agents, online) {
     accent = COLORS.idle;
     main = 'ALL IDLE';
   }
+  const top = highestPriorityAgent(agents);
+  const topTag = top ? harnessTag(top.agent) : '';
+  const topTarget = top ? [topTag, truncate(top.displayLabel || top.space, 8)].filter(Boolean).join(' ') : '';
+  const footer = (counts.blocked || counts.done) && topTarget
+    ? `${topTarget} | ${agents.length} live`
+    : `${agents.length} live | ${counts.working} work | ${counts.blocked} block`;
   return renderCard({
     accent,
     title: 'AGENT PULSE',
     main,
-    footer: `${agents.length} live | ${counts.working} work | ${counts.blocked} block`,
+    footer,
   });
 }
 
@@ -209,6 +267,7 @@ function renderSession(agent, online) {
     accent: COLORS[status] || COLORS.unknown,
     title: truncate(agent.displayLabel, 13).toUpperCase(),
     main: status.toUpperCase(),
+    badge: harnessTag(agent.agent),
     footer: `${agent.space || agent.agent || 'agent'} | ${agent.address}`,
   });
 }
@@ -309,13 +368,48 @@ function renderActivity(hours, activity) {
   });
 }
 
-// With `source: "claude"`, the quota and activity keys read the record that
-// Omarchy's omarchy-agent-usage-claude collector writes for its agents panel.
-// The collector owns the OAuth usage call and the transcript scan, so the deck
-// never touches Claude credentials and does not poll the endpoint a second time.
-function claudeUsageRecordPath() {
+// With `source: "omarchy"` (or legacy `source: "claude"`), quota and activity
+// keys read the unified JSON records that Omarchy's `omarchy-agent-usage-update`
+// maintains under ~/.local/state/omarchy/agents/usage/<provider>.json. The
+// collectors own auth and local scans, so the deck never touches credentials or
+// duplicates provider polling.
+function omarchyUsageDir() {
+  if (process.env.OMARCHY_AGENTS_USAGE_DIR) return process.env.OMARCHY_AGENTS_USAGE_DIR;
   const stateHome = process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local/state');
-  return process.env.CLAUDE_USAGE_RECORD || path.join(stateHome, 'omarchy/agents/usage/claude.json');
+  return path.join(stateHome, 'omarchy/agents/usage');
+}
+
+function omarchyOrderPath(usageDir = omarchyUsageDir()) {
+  if (process.env.OMARCHY_AGENTS_ORDER) return process.env.OMARCHY_AGENTS_ORDER;
+  return path.join(path.dirname(usageDir), 'order.json');
+}
+
+function claudeUsageRecordPath() {
+  return process.env.CLAUDE_USAGE_RECORD || path.join(omarchyUsageDir(), 'claude.json');
+}
+
+function providerDisplayName(providerId, record) {
+  if (record?.name && typeof record.name === 'string' && record.name.trim()) {
+    return record.name.trim().toUpperCase();
+  }
+  return OMARCHY_PROVIDER_NAMES[providerId] || String(providerId || 'AGENT').toUpperCase();
+}
+
+function providerShortTag(providerId, record) {
+  return OMARCHY_PROVIDER_TAGS[providerId] || truncate(providerDisplayName(providerId, record).replace(/[^A-Z0-9]/g, ''), 3);
+}
+
+function readOmarchyUsageRecord(providerId, usageDir = omarchyUsageDir()) {
+  const id = String(providerId || '').toLowerCase();
+  if (!OMARCHY_PROVIDER_ID.test(id)) throw new Error(`invalid provider id: ${providerId}`);
+  const recordPath = id === 'claude' && process.env.CLAUDE_USAGE_RECORD && usageDir === omarchyUsageDir()
+    ? process.env.CLAUDE_USAGE_RECORD
+    : path.join(usageDir, `${id}.json`);
+  const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+  if (String(record?.id || '').toLowerCase() !== id) {
+    throw new Error(`not a ${id === 'claude' ? 'Claude' : id} usage record`);
+  }
+  return record;
 }
 
 function readClaudeUsageRecord(recordPath = claudeUsageRecordPath()) {
@@ -324,21 +418,104 @@ function readClaudeUsageRecord(recordPath = claudeUsageRecordPath()) {
   return record;
 }
 
-// The record stores each limit as a used fraction from 0 to 1, or -1 when unknown.
-function normalizeClaudeQuota(record, now = Date.now()) {
+function readOmarchyOrder(orderPath = omarchyOrderPath()) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(orderPath, 'utf8'));
+    if (!Array.isArray(parsed)) return [];
+    // Multi-account entries look like "claude/user@example.com"; normalize to base provider id.
+    const seen = [];
+    for (const item of parsed) {
+      const id = String(item || '').split('/')[0].toLowerCase();
+      if (id && !seen.includes(id)) seen.push(id);
+    }
+    return seen;
+  } catch {
+    return [];
+  }
+}
+
+function discoverOmarchyUsageRecords(usageDir = omarchyUsageDir(), orderPath = omarchyOrderPath(usageDir)) {
+  let names = [];
+  try {
+    names = fs.readdirSync(usageDir).filter((name) => name.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  const order = readOmarchyOrder(orderPath);
+  const rank = (id) => {
+    const idx = order.indexOf(id);
+    return idx >= 0 ? idx : order.length;
+  };
+  const records = [];
+  for (const name of names) {
+    const id = name.slice(0, -5).toLowerCase();
+    if (!OMARCHY_PROVIDER_ID.test(id)) continue;
+    try {
+      const record = JSON.parse(fs.readFileSync(path.join(usageDir, name), 'utf8'));
+      if (record && typeof record === 'object' && String(record.id || '').toLowerCase() === id) {
+        records.push(record);
+      }
+    } catch {
+      // Ignore malformed or mid-write files; valid records still render.
+    }
+  }
+  return records.sort((left, right) => {
+    const l = String(left.id).toLowerCase();
+    const r = String(right.id).toLowerCase();
+    return (rank(l) - rank(r)) || l.localeCompare(r);
+  });
+}
+
+function toLimitWindow(limit, label, now) {
+  const fraction = limit?.percent;
+  if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction < 0) return null;
+  const resetsAt = Date.parse(limit.resetsAt || '');
+  // A window that reset after the record was written starts again from zero.
+  const usedPercent = resetsAt <= now ? 0 : Math.round(Math.min(1, fraction) * 100);
+  return {
+    label,
+    usedPercent,
+    remainingPercent: 100 - usedPercent,
+    resetsAt: Number.isFinite(resetsAt) ? resetsAt : null,
+  };
+}
+
+// Each Omarchy record stores limits as used fractions from 0 to 1, or -1 when
+// unknown. Prefer general windows (5H, 7D/WK, MO, 1D, CAP) so model-scoped
+// secondary meters do not crowd out the account's primary windows.
+function normalizeOmarchyQuota(record, now = Date.now()) {
   const limits = Array.isArray(record?.limits) ? record.limits : [];
-  const windows = CLAUDE_QUOTA_WINDOWS.map(({ label, match }) => {
+  const windows = [];
+  const seenLabels = new Set();
+  for (const { label, match } of OMARCHY_QUOTA_WINDOWS) {
+    if (seenLabels.has(label)) continue;
     const limit = limits.find((candidate) => match.test(String(candidate?.label || '')));
-    const fraction = limit?.percent;
-    if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction < 0) return null;
-    const resetsAt = Date.parse(limit.resetsAt || '');
-    // A window that reset after the record was written starts again from zero.
-    const usedPercent = resetsAt <= now ? 0 : Math.round(Math.min(1, fraction) * 100);
-    return { label, usedPercent, remainingPercent: 100 - usedPercent, resetsAt: Number.isFinite(resetsAt) ? resetsAt : null };
-  }).filter(Boolean);
+    const window = limit ? toLimitWindow(limit, label, now) : null;
+    if (window) {
+      windows.push(window);
+      seenLabels.add(label);
+    }
+  }
+  if (!windows.length && String(record?.id || '').toLowerCase() !== 'claude') {
+    for (const limit of limits) {
+      if (windows.length >= 2) break;
+      const fallbackLabel = truncate(String(limit?.title || limit?.label || 'LIM').split(/\s+/)[0].toUpperCase(), 4) || 'LIM';
+      const window = toLimitWindow(limit, fallbackLabel, now);
+      if (window) windows.push(window);
+    }
+  }
   if (!windows.length) throw new Error(record?.usageStatusText || 'no limits in record');
-  const updatedAt = Date.parse(record.updatedAt || '');
-  return { windows, updatedAt: Number.isFinite(updatedAt) ? updatedAt : null };
+  const parsedUpdated = Date.parse(record.updatedAt || '');
+  const fetched = Number(record.limitsFetchedAt);
+  const updatedAt = Number.isFinite(fetched) && fetched > 0
+    ? fetched
+    : Number.isFinite(parsedUpdated) ? parsedUpdated : null;
+  return { windows, updatedAt, limitsStale: record.limitsStale === true };
+}
+
+function normalizeClaudeQuota(record, now = Date.now()) {
+  const { windows, updatedAt } = normalizeOmarchyQuota(record, now);
+  return { windows, updatedAt };
 }
 
 function ageLabel(updatedAt, now = Date.now()) {
@@ -347,54 +524,150 @@ function ageLabel(updatedAt, now = Date.now()) {
   return minutes < 1 ? 'NOW' : durationLabel(minutes);
 }
 
-function renderClaudeQuota(record, error, now = Date.now()) {
+function renderOmarchyQuota(providerId, record, error, now = Date.now()) {
+  const name = providerDisplayName(providerId, record);
   let quota;
   try {
-    if (record) quota = normalizeClaudeQuota(record, now);
+    if (record) quota = normalizeOmarchyQuota(record, now);
   } catch (quotaError) {
     error = quotaError.message;
   }
   if (!quota) {
     return renderCard({
       accent: error ? COLORS.blocked : COLORS.working,
-      title: 'CLAUDE LIMITS',
+      title: `${name} LIMITS`,
       main: error ? 'NO DATA' : 'LOADING',
       footer: truncate(error || 'reading usage', 18),
     });
   }
-  const stale = Boolean(error) || !quota.updatedAt || now - quota.updatedAt > CLAUDE_STALE_MS;
-  const minimum = Math.min(...quota.windows.map((window) => window.remainingPercent));
+  const stale = Boolean(error) || quota.limitsStale || !quota.updatedAt || now - quota.updatedAt > OMARCHY_STALE_MS;
+  const shown = quota.windows.slice(0, 2);
+  const minimum = Math.min(...shown.map((window) => window.remainingPercent));
   const accent = stale ? COLORS.working : minimum <= 20 ? COLORS.blocked : minimum <= 50 ? COLORS.working : COLORS.done;
   return renderCard({
     accent,
-    title: stale ? 'CLAUDE STALE' : 'CLAUDE LEFT',
-    main: quota.windows.map((window) => `${window.remainingPercent}%`).join(' | '),
-    footer: `${quota.windows.map((window) => window.label).join(' | ')} | ${ageLabel(quota.updatedAt, now)}`,
+    title: stale ? `${name} STALE` : `${name} LEFT`,
+    main: shown.map((window) => `${window.remainingPercent}%`).join(' | '),
+    footer: `${shown.map((window) => window.label).join(' | ')} | ${ageLabel(quota.updatedAt, now)}`,
   });
 }
 
+function renderClaudeQuota(record, error, now = Date.now()) {
+  return renderOmarchyQuota('claude', record, error, now);
+}
+
+function quotaColor(remaining) {
+  if (remaining <= 10) return COLORS.blocked;
+  if (remaining <= 30) return COLORS.working;
+  return COLORS.done;
+}
+
+// Mirrors Omarchy's agents bar icon: watches every discovered provider with
+// active limits, lights up urgent when any binding window hits <= 10% left
+// (>= 90% used), and draws up to three compact meter rows on one 72x72 key.
+function renderOmarchyQuotaWatch(records, now = Date.now()) {
+  const active = [];
+  for (const record of records || []) {
+    if (!record || typeof record !== 'object') continue;
+    const id = String(record.id || '').toLowerCase();
+    if (!id) continue;
+    try {
+      const quota = normalizeOmarchyQuota(record, now);
+      const minRemaining = Math.min(...quota.windows.map((window) => window.remainingPercent));
+      const stale = quota.limitsStale || !quota.updatedAt || now - quota.updatedAt > OMARCHY_STALE_MS;
+      active.push({
+        id,
+        name: providerDisplayName(id, record),
+        tag: providerShortTag(id, record),
+        minRemaining,
+        stale,
+      });
+    } catch {
+      // Skip providers without subscription limits (e.g. local, hermes).
+    }
+  }
+  if (!active.length) {
+    return renderCard({
+      accent: COLORS.offline,
+      title: 'QUOTAS',
+      main: 'NO DATA',
+      footer: 'no active limits',
+    });
+  }
+  const tightest = active.reduce((best, item) => (item.minRemaining < best.minRemaining ? item : best), active[0]);
+  const anyStale = active.some((item) => item.stale);
+  const accent = tightest.minRemaining <= 10
+    ? COLORS.blocked
+    : (tightest.minRemaining <= 30 || anyStale) ? COLORS.working : COLORS.done;
+  const header = tightest.minRemaining <= 10
+    ? truncate(`LOW ${tightest.name}`, 12)
+    : anyStale ? 'QUOTAS STALE' : 'QUOTAS';
+
+  let shown = active.slice(0, 3);
+  if (!shown.includes(tightest)) shown = [...active.slice(0, 2), tightest];
+
+  const rowPositions = shown.length === 1 ? [42] : shown.length === 2 ? [34, 51] : [30, 44, 58];
+  const rows = shown.map((item, idx) => {
+    const y = rowPositions[idx];
+    const barW = Math.round((20 * Math.max(0, Math.min(100, item.minRemaining))) / 100);
+    const barColor = item.stale ? COLORS.working : quotaColor(item.minRemaining);
+    const pctColor = item.minRemaining <= 10 ? COLORS.blocked : (item.minRemaining <= 30 || item.stale) ? COLORS.working : COLORS.text;
+    return `
+  <text x="8" y="${y}" fill="${COLORS.text}" font-family="sans-serif" font-size="8" font-weight="700">${escapeXml(item.tag)}</text>
+  <rect x="27" y="${y - 5.5}" width="20" height="5" rx="2.5" fill="#1e293b"/>
+  ${barW > 0 ? `<rect x="27" y="${y - 5.5}" width="${barW}" height="5" rx="2.5" fill="${barColor}"/>` : ''}
+  <text x="64" y="${y}" text-anchor="end" fill="${pctColor}" font-family="sans-serif" font-size="8" font-weight="700">${item.minRemaining}%</text>`;
+  }).join('');
+
+  return `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72">
+  <rect width="72" height="72" rx="14" fill="${COLORS.background}"/>
+  <rect x="4" y="4" width="64" height="64" rx="11" fill="${COLORS.panel}"/>
+  <rect x="4" y="4" width="64" height="5" rx="2.5" fill="${accent}"/>
+  <text x="36" y="18" text-anchor="middle" fill="${tightest.minRemaining <= 10 ? COLORS.blocked : COLORS.muted}" font-family="sans-serif" font-size="7.5" font-weight="700">${escapeXml(header)}</text>${rows}
+</svg>`).toString('base64')}`;
+}
+
 // Token totals include cache reads, matching the Omarchy panel.
-function summarizeClaudeActivity(record, hours) {
+function summarizeOmarchyActivity(records, hours, label = 'ALL') {
+  const list = Array.isArray(records) ? records : [records];
   if (hours <= 24) {
+    const tokens = list.reduce((sum, rec) => sum + (Number(rec?.todayTotalTokens) || 0), 0);
+    const sessions = list.reduce((sum, rec) => sum + (Number(rec?.todaySessions) || 0), 0);
     return {
-      title: 'CLAUDE TODAY',
-      tokens: Number(record.todayTotalTokens) || 0,
-      footer: `${Number(record.todaySessions) || 0} sessions`,
+      title: `${label} TODAY`,
+      tokens,
+      footer: `${sessions} sessions`,
     };
   }
-  const days = (Array.isArray(record.recentDays) ? record.recentDays : []).slice(-Math.max(1, Math.round(hours / 24)));
-  // recentDays[].messageCount is a token total despite its legacy name.
-  const counts = days.map((day) => Number(day?.messageCount) || 0);
+  const dayLimit = Math.max(1, Math.round(hours / 24));
+  const byDate = new Map();
+  let maxDays = 0;
+  for (const rec of list) {
+    const days = (Array.isArray(rec?.recentDays) ? rec.recentDays : []).slice(-dayLimit);
+    maxDays = Math.max(maxDays, days.length);
+    for (const day of days) {
+      const date = String(day?.date || '');
+      if (!date) continue;
+      // recentDays[].messageCount is a token total despite its legacy name.
+      byDate.set(date, (byDate.get(date) || 0) + (Number(day?.messageCount) || 0));
+    }
+  }
+  const counts = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).slice(-dayLimit).map(([, value]) => value);
   return {
-    title: `CLAUDE ${days.length}D`,
+    title: `${label} ${maxDays || dayLimit}D`,
     tokens: counts.reduce((sum, count) => sum + count, 0),
     footer: `${counts.filter((count) => count > 0).length} active days`,
   };
 }
 
-function renderClaudeActivity(hours, record, error) {
-  const title = hours <= 24 ? 'CLAUDE TODAY' : `CLAUDE ${Math.round(hours / 24)}D`;
-  if (!record) {
+function summarizeClaudeActivity(record, hours) {
+  return summarizeOmarchyActivity([record], hours, 'CLAUDE');
+}
+
+function renderOmarchyActivity(label, hours, records, error) {
+  const title = hours <= 24 ? `${label} TODAY` : `${label} ${Math.round(hours / 24)}D`;
+  const list = Array.isArray(records) ? records.filter(Boolean) : (records ? [records] : []);
+  if (!list.length) {
     return renderCard({
       accent: error ? COLORS.blocked : COLORS.working,
       title,
@@ -402,18 +675,26 @@ function renderClaudeActivity(hours, record, error) {
       footer: truncate(error || 'local activity', 18),
     });
   }
-  const activity = summarizeClaudeActivity(record, hours);
+  const activity = summarizeOmarchyActivity(list, hours, label);
   return renderCard({ accent: COLORS.idle, title: activity.title, main: compactNumber(activity.tokens), footer: activity.footer });
 }
 
-// Asks Omarchy to rewrite the Claude record, as its panel's refresh does.
-// Resolves either way; a failure only means the deck keeps the old record.
-function runClaudeUsageRefresh(args = [], timeoutMs = 60_000) {
+function renderClaudeActivity(hours, record, error) {
+  return renderOmarchyActivity('CLAUDE', hours, record ? [record] : [], error);
+}
+
+// Asks Omarchy to rewrite one or all agent usage records, as its panel's
+// refresh does. Resolves either way; a failure only means the deck keeps the
+// old records.
+function runOmarchyUsageRefresh(args = [], providers = [], timeoutMs = 60_000) {
   const executable = process.env.OMARCHY_AGENT_USAGE_UPDATE || 'omarchy-agent-usage-update';
+  const targetArgs = (Array.isArray(providers) ? providers : [providers])
+    .map((item) => String(item || '').toLowerCase())
+    .filter((item) => item && item !== 'all' && OMARCHY_PROVIDER_ID.test(item));
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn(executable, [...args, 'claude'], { stdio: 'ignore' });
+      child = spawn(executable, [...args, ...targetArgs], { stdio: 'ignore' });
     } catch (error) {
       resolve({ ok: false, error: error.message });
       return;
@@ -430,8 +711,26 @@ function runClaudeUsageRefresh(args = [], timeoutMs = 60_000) {
   });
 }
 
-function usesClaudeSource(instance) {
-  return String(instance?.settings?.source || '').toLowerCase() === 'claude';
+function runClaudeUsageRefresh(args = [], timeoutMs = 60_000) {
+  return runOmarchyUsageRefresh(args, ['claude'], timeoutMs);
+}
+
+function omarchyConfig(instance) {
+  const source = String(instance?.settings?.source || '').toLowerCase();
+  if (source === 'claude') return { provider: 'claude', providers: null };
+  if (source !== 'omarchy') return null;
+  if (Array.isArray(instance.settings.providers) && instance.settings.providers.length) {
+    const providers = instance.settings.providers
+      .map((item) => String(item || '').toLowerCase())
+      .filter((item) => OMARCHY_PROVIDER_ID.test(item));
+    if (providers.length) return { provider: 'all', providers };
+  }
+  const raw = String(instance.settings.provider || 'all').toLowerCase();
+  return { provider: raw === 'all' || OMARCHY_PROVIDER_ID.test(raw) ? raw : 'all', providers: null };
+}
+
+function usesOmarchySource(instance) {
+  return omarchyConfig(instance) !== null;
 }
 
 function coreSocketPath(environment = process.env) {
@@ -766,12 +1065,12 @@ function renderQuotaContexts(refreshMinutes) {
   const expired = latestQuota && Date.now() - lastQuotaRefresh >= refreshMinutes * 60_000;
   const image = renderQuota(latestQuota, latestQuotaError || (expired ? 'Quota refresh overdue' : undefined), lastQuotaRefresh);
   for (const [context, instance] of contexts) {
-    if (instance.action === ACTIONS.quota && !usesClaudeSource(instance)) setImage(context, image);
+    if (instance.action === ACTIONS.quota && !usesOmarchySource(instance)) setImage(context, image);
   }
 }
 
 async function refreshQuota(force = false) {
-  const quotaContexts = [...contexts.entries()].filter(([, instance]) => instance.action === ACTIONS.quota && !usesClaudeSource(instance));
+  const quotaContexts = [...contexts.entries()].filter(([, instance]) => instance.action === ACTIONS.quota && !usesOmarchySource(instance));
   if (!quotaContexts.length) return;
   const refreshMinutes = Math.max(1, Math.min(1440, Number(quotaContexts[0][1].settings.refreshMinutes) || 5));
   renderQuotaContexts(refreshMinutes);
@@ -795,7 +1094,7 @@ async function refreshQuota(force = false) {
 
 async function refreshActivity() {
   if (activityRefreshPending) return;
-  const activityContexts = [...contexts.entries()].filter(([, instance]) => instance.action === ACTIONS.activity && !usesClaudeSource(instance));
+  const activityContexts = [...contexts.entries()].filter(([, instance]) => instance.action === ACTIONS.activity && !usesOmarchySource(instance));
   if (!activityContexts.length) return;
   activityRefreshPending = true;
   try {
@@ -815,34 +1114,74 @@ async function refreshActivity() {
   }
 }
 
-// The Claude record is a small local file, so it is reread on every tick.
-function refreshClaudeUsage() {
-  const claudeContexts = [...contexts.entries()].filter(([, instance]) => (
-    (instance.action === ACTIONS.quota || instance.action === ACTIONS.activity) && usesClaudeSource(instance)
+// Omarchy usage records are small local files, so they are reread on every tick.
+function refreshOmarchyUsage() {
+  const omarchyContexts = [...contexts.entries()].filter(([, instance]) => (
+    (instance.action === ACTIONS.quota || instance.action === ACTIONS.activity) && usesOmarchySource(instance)
   ));
-  if (!claudeContexts.length) return;
-  try {
-    latestClaudeRecord = readClaudeUsageRecord();
-    latestClaudeRecordError = undefined;
-  } catch (error) {
-    latestClaudeRecordError = error.code === 'ENOENT' ? 'no usage record' : error.message;
-  }
-  for (const [context, instance] of claudeContexts) {
-    if (instance.action === ACTIONS.quota) setImage(context, renderClaudeQuota(latestClaudeRecord, latestClaudeRecordError));
-    else setImage(context, renderClaudeActivity(Number(instance.settings.hours) || 24, latestClaudeRecord, latestClaudeRecordError));
+  if (!omarchyContexts.length) return;
+  let discovered;
+  const getDiscovered = () => {
+    if (!discovered) discovered = discoverOmarchyUsageRecords();
+    return discovered;
+  };
+  const byProvider = new Map();
+  const getProvider = (providerId) => {
+    if (byProvider.has(providerId)) return byProvider.get(providerId);
+    let entry;
+    try {
+      const record = readOmarchyUsageRecord(providerId);
+      latestOmarchyRecords.set(providerId, record);
+      entry = { record, error: undefined };
+    } catch (error) {
+      const message = error.code === 'ENOENT' ? 'no usage record' : error.message;
+      entry = { record: latestOmarchyRecords.get(providerId), error: message };
+    }
+    byProvider.set(providerId, entry);
+    return entry;
+  };
+  const selectRecords = (config) => {
+    if (config.providers) {
+      return config.providers.map((id) => getProvider(id).record).filter(Boolean);
+    }
+    return getDiscovered();
+  };
+
+  for (const [context, instance] of omarchyContexts) {
+    const config = omarchyConfig(instance);
+    if (!config) continue;
+    if (instance.action === ACTIONS.quota) {
+      if (config.provider === 'all') {
+        setImage(context, renderOmarchyQuotaWatch(selectRecords(config)));
+      } else {
+        const { record, error } = getProvider(config.provider);
+        setImage(context, renderOmarchyQuota(config.provider, record, error));
+      }
+    } else {
+      const hours = Number(instance.settings.hours) || 24;
+      if (config.provider === 'all') {
+        const records = selectRecords(config);
+        setImage(context, renderOmarchyActivity('AGENTS', hours, records, records.length ? undefined : 'no usage records'));
+      } else {
+        const { record, error } = getProvider(config.provider);
+        setImage(context, renderOmarchyActivity(providerDisplayName(config.provider, record), hours, record ? [record] : [], error));
+      }
+    }
   }
 }
 
-async function forceClaudeUsageRefresh(context, limitsOnly) {
-  if (claudeRefreshPending) return;
-  claudeRefreshPending = true;
+async function forceOmarchyUsageRefresh(context, config, limitsOnly) {
+  const targets = config.providers ? config.providers : (config.provider === 'all' ? [] : [config.provider]);
+  const key = targets.length ? targets.join(',') : 'all';
+  if (omarchyRefreshPending.has(key)) return;
+  omarchyRefreshPending.add(key);
   try {
-    const result = await runClaudeUsageRefresh(limitsOnly ? ['--limits-only'] : []);
-    if (!result.ok) console.error('[Agents] Claude usage refresh failed:', result.error);
+    const result = await runOmarchyUsageRefresh(limitsOnly ? ['--limits-only'] : [], targets);
+    if (!result.ok) console.error(`[Agents] Omarchy usage refresh (${key}) failed:`, result.error);
     showFeedback(result.ok ? 'showOk' : 'showAlert', context);
   } finally {
-    claudeRefreshPending = false;
-    refreshClaudeUsage();
+    omarchyRefreshPending.delete(key);
+    refreshOmarchyUsage();
   }
 }
 
@@ -949,7 +1288,7 @@ async function handleMessage(raw) {
     lastImages.delete(context);
     if (action === ACTIONS.pulse || action === ACTIONS.session) await refreshHerdr();
     const instance = contexts.get(context);
-    if ((action === ACTIONS.quota || action === ACTIONS.activity) && usesClaudeSource(instance)) refreshClaudeUsage();
+    if ((action === ACTIONS.quota || action === ACTIONS.activity) && usesOmarchySource(instance)) refreshOmarchyUsage();
     else if (action === ACTIONS.quota) await refreshQuota();
     else if (action === ACTIONS.activity) await refreshActivity();
     if (action === ACTIONS.command && prepareCommandContext(context, instance.settings).config?.statusArgs) await pollCommand(context);
@@ -969,9 +1308,9 @@ async function handleMessage(raw) {
     const targetId = slotIds[slot];
     await focusAgent(context, latestAgents.find((agent) => agentIdentity(agent) === targetId));
   }
-  const claude = usesClaudeSource(instance);
-  if (instance.action === ACTIONS.quota) await (claude ? forceClaudeUsageRefresh(context, true) : refreshQuota(true));
-  if (instance.action === ACTIONS.activity) await (claude ? forceClaudeUsageRefresh(context, false) : refreshActivity());
+  const omarchy = omarchyConfig(instance);
+  if (instance.action === ACTIONS.quota) await (omarchy ? forceOmarchyUsageRefresh(context, omarchy, true) : refreshQuota(true));
+  if (instance.action === ACTIONS.activity) await (omarchy ? forceOmarchyUsageRefresh(context, omarchy, false) : refreshActivity());
   if (instance.action === ACTIONS.command) {
     if (!commandStates.has(context)) prepareCommandContext(context, instance.settings);
     await pressCommand(context);
@@ -993,7 +1332,7 @@ function startPlugin() {
   setInterval(() => { void refreshActivity(); }, 60_000);
   setInterval(() => {
     void refreshQuota();
-    refreshClaudeUsage();
+    refreshOmarchyUsage();
   }, 30_000);
   setInterval(refreshCommands, 1000);
 }
@@ -1007,15 +1346,21 @@ module.exports = {
   compactNumber,
   coreSocketPath,
   commandSettings,
+  discoverOmarchyUsageRecords,
   durationLabel,
   fetchCodexQuota,
+  harnessTag,
   highestPriorityAgent,
   interpretCommandStatus,
   normalizeClaudeQuota,
+  normalizeOmarchyQuota,
   normalizeQuota,
+  omarchyConfig,
+  omarchyUsageDir,
   parseArgs,
   queryActivity,
   readClaudeUsageRecord,
+  readOmarchyUsageRecord,
   reconcileAgentSlots,
   requestCore,
   renderActivity,
@@ -1023,12 +1368,17 @@ module.exports = {
   renderClaudeActivity,
   renderClaudeQuota,
   renderCommand,
+  renderOmarchyActivity,
+  renderOmarchyQuota,
+  renderOmarchyQuotaWatch,
   renderPulse,
   renderQuota,
   renderSession,
   resolveExecutable,
   runClaudeUsageRefresh,
   runCommand,
+  runOmarchyUsageRefresh,
   statusPriority,
   summarizeClaudeActivity,
+  summarizeOmarchyActivity,
 };
