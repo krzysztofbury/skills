@@ -47,8 +47,8 @@ repository and are linked next to these through an installer sources file
 - `rules/AGENTS.md`: global base rules installed for every harness.
 - `integrations/<platform>/`: optional integrations, such as the Claude Code
   and Antigravity CLI status lines and the OpenDeck control surface.
-- `scripts/`: the installer, `agent-scratch`, and model-free OpenCode
-  diagnostics (`check-council-opencode.mjs`, `check-opencode-skills.mjs`).
+- `scripts/`: the installer, `agent-scratch`, `agent-merge`, and model-free
+  OpenCode diagnostics (`check-council-opencode.mjs`, `check-opencode-skills.mjs`).
 - `docs/`: installation and tooling guides.
 - `tests/`: Node tests for hooks, the installer, and shared tooling.
 - `.github/workflows/`: `ci.yml` validates every change; `release.yml`

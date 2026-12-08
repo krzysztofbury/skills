@@ -1,0 +1,300 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: agent-merge PR [--repo OWNER/NAME] [--head SHA [--update]] [--dry-run]
+
+Squash-merges one pull request of the repository (never a fork's) under rules
+that require an up-to-date branch, passing checks and signed commits:
+
+  1. Reads the pull request with gh, parsing stdout only.
+  2. BEHIND: runs 'gh pr update-branch' (GitHub writes and signs the merge)
+     and accepts the new head only if GitHub committed and signed it, its
+     parents are the old head and the base tip, and its tree is what
+     'git merge-tree --write-tree' makes of them. DIRTY: stops with
+     "UPDATE:"; the developer merges the base in and resolves the conflict
+     by hand. It never merges, commits, rebases or pushes locally.
+  3. Waits for every workflow run on the head: 'gh run watch ID --exit-status'.
+  4. Stops if the head moved while it waited.
+  5. Merges: 'gh pr merge PR --squash --match-head-commit SHA --delete-branch'.
+
+Options:
+  --repo OWNER/NAME  Repository (default: the one gh infers from the directory).
+  --head SHA         Merge only SHA, the reviewed head. A pull request that is
+                     behind or conflicts stops with "UPDATE:" instead.
+  --update           With --head: bring a branch that is only behind up to
+                     date as in step 2 and merge only the update commit this
+                     run made. A conflict still stops with "UPDATE:".
+  --dry-run          Report the plan; update and merge nothing.
+
+BEHIND needs the current directory inside a clone with a remote for the
+repository, and git 2.38 or newer, to check GitHub's update read-only.
+
+A run passes when it concludes success, skipped or neutral. Exits 0 when
+the pull request merged, or with --dry-run when no failed run, update or
+conflict would stop it (runs still in progress are listed); 1 when
+it stopped; 2 on bad usage. AGENT_MERGE_POLL_SECONDS (default 10) and
+AGENT_MERGE_WAIT_SECONDS (default 600) bound the waits for GitHub to settle
+the merge state, head and runs.
+EOF
+}
+
+pr=
+expected_head=
+dry_run=0
+update=0
+repo_args=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --repo|--head)
+      [[ $# -ge 2 && -n "$2" ]] || { usage >&2; exit 2; }
+      case "$1" in
+        --repo) repo_args=(--repo "$2") ;;
+        --head) expected_head=$2 ;;
+      esac
+      shift 2
+      ;;
+    --update) update=1; shift ;;
+    --dry-run) dry_run=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *)
+      [[ -z "$pr" && "$1" =~ ^[1-9][0-9]*$ ]] || { usage >&2; exit 2; }
+      pr=$1
+      shift
+      ;;
+  esac
+done
+[[ -n "$pr" ]] || { usage >&2; exit 2; }
+[[ -z "$expected_head" || "$expected_head" =~ ^[0-9a-f]{40}$ ]] || { printf 'agent-merge: --head needs a full 40-character SHA\n' >&2; exit 2; }
+(( ! update )) || [[ -n "$expected_head" ]] || { printf 'agent-merge: --update needs --head\n' >&2; exit 2; }
+poll=${AGENT_MERGE_POLL_SECONDS:-10}
+wait_limit=${AGENT_MERGE_WAIT_SECONDS:-600}
+[[ "$poll" =~ ^[0-9]+$ && "$wait_limit" =~ ^[0-9]+$ ]] || { usage >&2; exit 2; }
+attempts=$(( poll > 0 ? wait_limit / poll + 1 : 3 ))
+api_args=()
+export GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 NO_COLOR=1
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/agent-merge.XXXXXXXX")
+top=
+
+say() { printf 'agent-merge: %s\n' "$*" >&2; }
+stop() { say "$*"; exit 1; }
+
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Why: gh prints hints and notices on stderr; only stdout is ever parsed.
+gh_read() {
+  local output
+  if ! output=$(gh "$@" 2>"$work/gh.stderr"); then
+    cat "$work/gh.stderr" >&2
+    return 1
+  fi
+  printf '%s\n' "$output"
+}
+
+read_pr() {
+  local line
+  line=$(gh_read pr view "$pr" ${repo_args[@]+"${repo_args[@]}"} \
+    --json headRefOid,mergeStateStatus,baseRefName,headRefName,state,isCrossRepository,url \
+    --jq '[.headRefOid, .mergeStateStatus, .baseRefName, .headRefName, .state, (.isCrossRepository | tostring), .url] | @tsv') \
+    || stop "cannot read pull request #$pr"
+  IFS=$'\t' read -r head merge_state base_ref head_ref pr_state cross_repo pr_url <<<"$line"
+  [[ "$head" =~ ^[0-9a-f]{40}$ ]] || stop "gh returned no head SHA for #$pr: $line"
+}
+
+# Why: an explicit --repo keeps gh pr merge --delete-branch away from the
+# caller's local branches and checkout.
+pin_repository() {
+  local rest host
+  rest=${pr_url#*://}
+  host=${rest%%/*}
+  rest=${rest#*/}
+  slug=${rest%/pull/*}
+  [[ "$slug" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || stop "cannot read the repository from $pr_url"
+  if [[ "$host" == github.com ]]; then
+    repo_args=(--repo "$slug")
+  else
+    repo_args=(--repo "$host/$slug")
+    api_args=(--hostname "$host")
+  fi
+}
+
+read_settled_pr() {
+  local try=1
+  read_pr
+  while [[ "$pr_state" == OPEN && "$merge_state" == UNKNOWN ]] && (( try < attempts )); do
+    sleep "$poll"
+    try=$((try + 1))
+    read_pr
+  done
+}
+
+wait_for_new_head() {
+  local old=$1 try=1
+  read_pr
+  while [[ "$head" == "$old" ]] && (( try < attempts )); do
+    sleep "$poll"
+    try=$((try + 1))
+    read_pr
+  done
+  [[ "$head" != "$old" ]] || stop "#$pr head is still $old after gh pr update-branch"
+}
+
+update_allowed() {
+  [[ -z "$expected_head" ]] || (( update )) \
+    || stop "UPDATE: #$pr $1 $base_ref, so the reviewed head $expected_head cannot merge as it is. Update the branch and review again, or rerun with --update to merge only this run's update of it."
+}
+
+update_branch() {
+  if (( dry_run )); then
+    printf 'Would run gh pr update-branch %s (#%s is behind %s), then wait for checks on the new head and merge it.\n' "$pr" "$pr" "$base_ref"
+    exit 0
+  fi
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || stop "#$pr is behind $base_ref; run agent-merge inside a clone of the repository so it can check GitHub's update"
+  local remote old=$head output tip parents expected tree committer
+  find_remote
+  output=$(gh_read pr update-branch "$pr" "${repo_args[@]}") || stop "gh pr update-branch $pr failed"
+  output+=$(cat "$work/gh.stderr")
+  printf '%s\n' "$output" >&2
+  if grep -qi 'already up-to-date' <<<"$output"; then
+    read_settled_pr
+    [[ "$head" == "$old" ]] || stop "#$pr head moved from $old to $head before GitHub could update it; not merged"
+    [[ "$merge_state" != BEHIND ]] || stop "gh pr update-branch found #$pr up to date, but GitHub still reports it BEHIND; try again"
+    return 0
+  fi
+  wait_for_new_head "$old"
+  git -C "$top" fetch --quiet --no-tags "$remote" \
+    "+refs/heads/$base_ref:refs/remotes/$remote/$base_ref" \
+    "+refs/heads/$head_ref:refs/remotes/$remote/$head_ref" >&2 || stop "git fetch $remote failed"
+  [[ "$(git -C "$top" rev-parse "refs/remotes/$remote/$head_ref")" == "$head" ]] \
+    || stop "$remote/$head_ref is not #$pr's head $head; the head moved again"
+  tip=$(git -C "$top" rev-parse "refs/remotes/$remote/$base_ref")
+  parents=$(git -C "$top" rev-list --parents -n 1 "$head")
+  parents=${parents#* }
+  [[ "$parents" == "$old $tip" ]] \
+    || stop "the new head $head is not the update merge of $old and $base_ref at $tip (its parents: $parents); not merged"
+  expected=$(git -C "$top" merge-tree --write-tree "$old" "$tip") \
+    || stop "git merge-tree --write-tree $old $tip failed (it needs git 2.38 or newer); not merged"
+  tree=$(git -C "$top" rev-parse "$head^{tree}")
+  [[ "$tree" == "${expected%%$'\n'*}" ]] \
+    || stop "the new head $head does not hold the plain merge of $old and $tip (tree $tree, expected ${expected%%$'\n'*}); not merged"
+  committer=$(gh_read api ${api_args[@]+"${api_args[@]}"} "repos/$slug/commits/$head" \
+    --jq '[(.committer.login // ""), (.commit.verification.verified | tostring)] | @tsv') \
+    || stop "cannot read who committed $head"
+  [[ "$committer" == $'web-flow\ttrue' ]] \
+    || stop "the new head $head was not committed and signed by GitHub (committer and verified: ${committer//$'\t'/ }); not merged"
+  say "updated #$pr from $base_ref: $old -> $head"
+}
+
+find_remote() {
+  local name url want
+  want=$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]')
+  while IFS= read -r name; do
+    url=$(git -C "$top" remote get-url "$name" 2>/dev/null) || continue
+    url=$(printf '%s' "${url%/}" | tr '[:upper:]' '[:lower:]')
+    url=${url%.git}
+    if [[ "$url" == *"/$want" || "$url" == *":$want" ]]; then
+      remote=$name
+      return 0
+    fi
+  done < <(git -C "$top" remote)
+  stop "no git remote of this clone points to $slug"
+}
+
+conflict_stop() {
+  stop "UPDATE: #$pr conflicts with $base_ref, so it cannot merge as it is. The developer must merge $base_ref into $head_ref and resolve the conflict by hand (never rebase or force-push), push, and have it reviewed again; agent-merge resolves no conflicts."
+}
+
+# Why: GitHub counts skipped and neutral runs as passing required checks,
+# while gh run watch --exit-status fails every conclusion but success.
+passing() {
+  [[ "$1" == success || "$1" == skipped || "$1" == neutral ]]
+}
+
+watch_runs() {
+  local sha=$1 try=1 id run_status conclusion outcome lines fresh failed=() pending=()
+  runs=()
+  while :; do
+    lines=$(gh_read run list "${repo_args[@]}" --commit "$sha" --limit 100 --json databaseId,status,conclusion \
+      --jq '.[] | [.databaseId, .status, .conclusion] | @tsv') || stop "cannot list workflow runs for $sha"
+    fresh=()
+    while IFS=$'\t' read -r id run_status conclusion; do
+      [[ -n "$id" ]] || continue
+      [[ "$id" =~ ^[0-9]+$ ]] || stop "gh returned a run ID that is not a number: $id"
+      [[ " ${runs[*]-} " != *" $id "* ]] || continue
+      fresh+=("$id")
+      if (( dry_run )); then
+        if [[ "$run_status" != completed ]]; then
+          pending+=("$id")
+        elif ! passing "$conclusion"; then
+          failed+=("$id")
+        fi
+      fi
+    done <<<"$lines"
+    if [[ ${#fresh[@]} -eq 0 ]]; then
+      [[ ${#runs[@]} -eq 0 ]] || break
+      (( try < attempts )) || stop "no workflow run appeared for $sha"
+      sleep "$poll"
+      try=$((try + 1))
+      continue
+    fi
+    for id in "${fresh[@]}"; do
+      runs+=("$id")
+      (( ! dry_run )) || continue
+      say "watching run $id"
+      gh run watch "$id" "${repo_args[@]}" --exit-status >&2 && continue
+      outcome=$(gh_read run view "$id" "${repo_args[@]}" --json status,conclusion --jq '[.status, .conclusion] | @tsv') || outcome=
+      [[ "${outcome%%$'\t'*}" == completed ]] && passing "${outcome#*$'\t'}" || failed+=("$id")
+    done
+    (( ! dry_run )) || break
+  done
+  [[ ${#failed[@]} -eq 0 ]] || stop "checks failed on $sha: run ${failed[*]}; not merged"
+  running=("${pending[@]-}")
+}
+
+read_settled_pr
+pin_repository
+[[ "$cross_repo" == false ]] || stop "#$pr comes from a fork; agent-merge merges only branches of $slug"
+[[ -z "$expected_head" || "$head" == "$expected_head" ]] || stop "#$pr head is $head, not the expected $expected_head"
+for round in 1 2 3; do
+  [[ "$pr_state" == OPEN ]] || stop "#$pr is $pr_state, not OPEN"
+  case "$merge_state" in
+    DRAFT) stop "#$pr is a draft" ;;
+    UNKNOWN) stop "GitHub has not settled whether #$pr can merge; try again" ;;
+    BEHIND) update_allowed "is behind"; update_branch ;;
+    DIRTY) conflict_stop ;;
+  esac
+  sha=$head
+  watch_runs "$sha"
+  if (( dry_run )); then
+    printf 'Would merge #%s at %s after runs %s: gh pr merge %s --squash --match-head-commit %s --delete-branch\n' \
+      "$pr" "$sha" "${runs[*]}" "$pr" "$sha"
+    [[ -z "${running[*]}" ]] || printf 'Still running: %s\n' "${running[*]}"
+    exit 0
+  fi
+  read_settled_pr
+  [[ "$head" == "$sha" ]] || stop "#$pr head moved from $sha to $head while checks ran; not merged"
+  case "$merge_state" in
+    BEHIND|DIRTY) say "$base_ref moved while checks ran (round $round)"; continue ;;
+  esac
+  merge_failed=0
+  gh_read pr merge "$pr" "${repo_args[@]}" --squash --match-head-commit "$sha" --delete-branch >&2 || merge_failed=1
+  try=1
+  while :; do
+    line=$(gh_read pr view "$pr" "${repo_args[@]}" --json state,mergeCommit \
+      --jq '[.state, (.mergeCommit.oid // "")] | @tsv') || stop "cannot read #$pr after merging"
+    IFS=$'\t' read -r pr_state merge_commit <<<"$line"
+    if [[ "$pr_state" == MERGED && -n "$merge_commit" ]] || (( merge_failed || try >= attempts )); then break; fi
+    sleep "$poll"
+    try=$((try + 1))
+  done
+  [[ "$pr_state" == MERGED ]] || stop "gh pr merge refused #$pr at $sha; it is $pr_state"
+  (( ! merge_failed )) || say "gh pr merge exited non-zero, but #$pr is MERGED; check its branch"
+  printf 'Merged: %s\nHead: %s\nRuns: %s\nMerge commit: %s\n' "$pr_url" "$sha" "${runs[*]}" "${merge_commit:-unknown}"
+  exit 0
+done
+stop "$base_ref kept moving; #$pr is still not up to date after 3 rounds"

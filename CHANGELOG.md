@@ -5,6 +5,45 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.18.0] - 2026-12-08
+
+### Added
+
+- `agent-merge` (`scripts/agent-merge.sh`, linked to `~/.local/bin` by the
+  installer): squash-merges one pull request of the repository under rules
+  that require an up-to-date branch, passing checks and signed commits. It
+  runs `gh pr update-branch` for a branch that is only behind and accepts
+  the new head only when GitHub committed and signed it, its parents are
+  the old head and the base tip, and its tree matches
+  `git merge-tree --write-tree` of the two. A conflicted pull request stops
+  with `UPDATE:` on every path: the developer merges the base in and
+  resolves the conflict by hand. It never merges, commits, rebases or pushes
+  locally. It refuses fork pull requests, waits on every workflow run of the
+  head by run ID (success, skipped and neutral pass), stops if the head
+  moves, and merges with `--match-head-commit` and an explicit `--repo`.
+  It parses gh's stdout only. `--head` merges only the reviewed head and
+  stops with `UPDATE:` when the branch is behind, unless `--update` is
+  given; `--dry-run` reports the plan and exits 1 on a failed run.
+
+### Changed
+
+- Base rules: before merging a pull request without a passing review, have
+  `reviewer` review it in a fresh session or subagent, plus
+  `security-auditor` for auth, secrets, dependency, CI or infrastructure
+  changes and `designer` for UI changes; tell a subagent that
+  implements an issue to follow `developer`. Merge only after every review
+  passed on the same head. The rules on comparing the head before a merge
+  and waiting on CI by run ID are one rule that names
+  `agent-merge <N> --head <reviewed SHA>`.
+- `developer`: renames a branch the harness already created instead of
+  adding a second one, updates a branch that is only behind with
+  `gh pr update-branch`, and resolves a conflict, `CHANGELOG.md` included,
+  by merging `main` in by hand, never by rebasing or force-pushing.
+- `approver`: APPROVE merges before it posts, with
+  `agent-merge <N> --head <SHA>` (without `--update`) when it is installed,
+  and posts the tool's stop line as `UPDATE` or `ESCALATE` when it does not
+  merge.
+
 ## [4.17.0] - 2026-12-08
 
 ### Added
