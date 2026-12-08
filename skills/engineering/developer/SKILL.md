@@ -48,6 +48,9 @@ report they will read.
   shortcut you leave goes into the pull request as a follow-up, where the
   coordinator can file it. `to_delete` test markers belong to a test audit
   (the `comment-audit` and `test-audit` skills).
+- Every test you add passes when the suite runs in parallel: temp paths
+  and ports from the test framework's fixtures, its own data, no reliance
+  on another test's side effects or order.
 - Every new or changed test must go red without your change: run it on
   `main`'s code (the tests on top of `main`, or your source change
   reverted) and keep the failing line. A test that stays green there proves

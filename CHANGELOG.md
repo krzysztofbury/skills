@@ -5,6 +5,27 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.19.0] - 2026-12-08
+
+### Added
+
+- `devops`: a CI speed reference (`references/ci-speed.md`) with per-stack
+  settings for Python, Node, Go, Rust and containers: parallel tests, one
+  full test pass per shipped artifact, pairwise matrices, a toolchain
+  pinned in one place with a drift test, lockfile-keyed dependency and
+  tool caches, Docker layer caching written only on push, Windows Defender
+  exclusions and cancelling superseded runs outside `main` and releases.
+  A speed change now reports job times before and after with coverage
+  parity.
+
+### Changed
+
+- `reviewer`: a CI change that removes test runs or matrix cells must show
+  the test count and matrix values before and after.
+- `security-auditor`: checks CI cache poisoning, unpinned tool downloads,
+  wide Defender exclusions and cancellable release workflows.
+- `developer`: new tests must pass when the suite runs in parallel.
+
 ## [4.18.0] - 2026-12-08
 
 ### Added

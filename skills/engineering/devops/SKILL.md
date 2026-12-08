@@ -20,6 +20,12 @@ commands run with results, how to roll it back). Where possible prove the
 change without production: `docker build`, `actionlint`, a dry run, a
 workflow on the branch. Never print or commit a secret.
 
+For a change meant to make CI faster, and for a new workflow, read
+[CI speed](references/ci-speed.md). A speed change is done when the pull
+request shows each touched job's time before and after (warm and cold
+cache, with run links) and the same test count and matrix values as
+before; a change that drops either says so in its title.
+
 These pull requests are always escalated by the `approver` (CI, deploy and
 infrastructure are on every escalation policy), so say in the pull request
 what the owner should check. Never merge.
