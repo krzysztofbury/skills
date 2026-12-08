@@ -17,19 +17,21 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
   invocation (`$(git ls-remote origin refs/heads/main | cut -f1)`) or by
   copying its output; a reconstructed identifier names nothing or the wrong
   thing.
-- Before you merge a pull request no review has passed, run the `reviewer`
-  skill on it without being asked; add `security-auditor` when it touches
+- Before you merge a pull request without a passing review, have the
+  `reviewer` skill review it in a fresh session or subagent, not the one
+  that wrote it, without being asked; add `security-auditor` when it touches
   authentication, sessions, permissions, secrets, dependencies or lockfiles,
-  CI workflows or infrastructure, and `designer` when it changes UI.
-- Merge with `agent-merge <N>` when it is installed (`~/.local/bin`): it
-  waits on CI by run ID and merges only the head it waited on. Without it, wait by the run ID
-  for the pushed commit (`gh run watch ID --exit-status`), since
-  `gh pr checks --watch` has hung after checks finished, and compare the PR
-  head (`gh pr view --json headRefOid`) with the SHA you pushed before
-  `gh pr merge`, since a PR can lag behind the branch and merging a stale
-  head ships half the work. While CI runs, compare each job's elapsed time
-  with its finished siblings and report an outlier at once instead of
-  waiting.
+  CI workflows or infrastructure, and `designer` when it changes UI. Merge
+  only after every review passed on the same head SHA.
+- Merge with `agent-merge <N> --head <reviewed SHA>` when it is installed
+  (`~/.local/bin`): it waits on CI by run ID and merges only that head.
+  Without it, wait by the run ID for the pushed commit (`gh run watch ID
+  --exit-status`), since `gh pr checks --watch` has hung after checks
+  finished, and compare the PR head (`gh pr view --json headRefOid`) with
+  the reviewed SHA before `gh pr merge`, since a PR can lag behind the
+  branch and merging a stale head ships half the work. While CI runs,
+  compare each job's elapsed time with its finished siblings and report an
+  outlier at once instead of waiting.
 - After merging a pull request that releases nothing, watch `main`'s CI run
   in the background and carry on; report it only if it fails. Before a tag,
   release or deploy, wait on `main`'s run for that exact commit.

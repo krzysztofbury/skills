@@ -102,10 +102,11 @@ each issue goal as met or not met with how you know (for `UPDATE`, what
 `main` gained and whether it conflicts).
 
 - APPROVE: squash-merge that SHA, so a later push cannot slip in unapproved.
-  When `agent-merge` is installed, run `agent-merge <N> --head <that SHA>`:
-  it waits on the head's CI runs and refuses a moved head, as
-  `--match-head-commit` does. Otherwise run `gh pr merge <N> --squash
-  --match-head-commit <that SHA>`.
+  When `agent-merge` is installed, run `agent-merge <N> --head <that SHA>`,
+  without `--update`: it waits on that head's CI runs and merges only that
+  SHA. It stops instead when the branch fell behind (`UPDATE:`; report
+  `UPDATE`) or a new head arrived (report that it needs its own reviews).
+  Otherwise run `gh pr merge <N> --squash --match-head-commit <that SHA>`.
 - ESCALATE: add a line starting with 🙋 that holds the exact decision or
   check you need from the owner, your recommendation, and the files to look
   at. Do not merge, move the card or add labels; the coordinator moves it to

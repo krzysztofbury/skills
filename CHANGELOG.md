@@ -10,29 +10,36 @@ section for that version becomes the GitHub release notes. See
 ### Added
 
 - `agent-merge` (`scripts/agent-merge.sh`, linked to `~/.local/bin` by the
-  installer): squash-merges one pull request under rules that require an
-  up-to-date branch, passing checks and signed commits. It runs
-  `gh pr update-branch` for a branch that is only behind, merges the base in
-  a private worktree when the only conflicts are in union files (default
-  `CHANGELOG.md`, keeping both sides), refuses an unsigned merge commit,
-  waits on every workflow run of the head by run ID, stops if the head moves,
-  and merges with `--match-head-commit`. It never rebases or force-pushes,
-  and parses gh's stdout only. `--head` pins the expected head and
-  `--dry-run` reports the plan.
+  installer): squash-merges one pull request of the repository under rules
+  that require an up-to-date branch, passing checks and signed commits. It
+  runs `gh pr update-branch` for a branch that is only behind and accepts
+  the new head only when its parents are the old head and the base tip. It
+  merges the base in a private worktree when the only conflicts are in union
+  files (default `CHANGELOG.md`, keeping both sides), and stops when the
+  pull request changes `.gitattributes` or a path both sides changed has a
+  merge attribute. It refuses an unsigned merge commit and fork pull
+  requests, waits on every workflow run of the head by run ID, stops if the
+  head moves, and merges with `--match-head-commit` and an explicit
+  `--repo`. It never rebases or force-pushes, and parses gh's stdout only.
+  `--head` merges only the reviewed head and stops with `UPDATE:` when the
+  branch is behind or conflicts, unless `--update` is given; `--dry-run`
+  reports the plan and exits 1 on a failed run.
 
 ### Changed
 
-- Base rules: before merging a pull request no review has passed, run
-  `reviewer`, plus `security-auditor` for auth, secrets, dependency, CI or
-  infrastructure changes and `designer` for UI changes; tell a subagent that
-  implements an issue to follow `developer`. The rules on comparing the
-  head before a merge and waiting on CI by run ID are one rule that names
-  `agent-merge`.
+- Base rules: before merging a pull request without a passing review, have
+  `reviewer` review it in a fresh session or subagent, plus
+  `security-auditor` for auth, secrets, dependency, CI or infrastructure
+  changes and `designer` for UI changes; tell a subagent that
+  implements an issue to follow `developer`. Merge only after every review
+  passed on the same head. The rules on comparing the head before a merge
+  and waiting on CI by run ID are one rule that names
+  `agent-merge <N> --head <reviewed SHA>`.
 - `developer`: renames a branch the harness already created instead of
   adding a second one, and updates a branch that is only behind with
   `gh pr update-branch`.
-- `approver`: APPROVE runs `agent-merge <N> --head <SHA>` when it is
-  installed.
+- `approver`: APPROVE runs `agent-merge <N> --head <SHA>`, without
+  `--update`, when it is installed.
 
 ## [4.15.0] - 2026-12-07
 
