@@ -58,7 +58,10 @@ Then, in this order:
    procedure: stop and ask; do not invent one.
 2. **Rollback plan, written before acting.** Record the currently deployed
    version (from remote evidence), the exact rollback command, and what
-   failure triggers it. Put it in the report draft now.
+   failure triggers it. A database migration is one-way unless the
+   procedure says otherwise: the rollback restores the previous version's
+   code, not its schema, and the plan says so. Put it in the report draft
+   now.
 3. **Pre-checks.** CI green on the approved SHA, required access works, any
    pre-deploy step in the procedure done.
 4. **Deploy** exactly the approved SHA or version, with the documented
@@ -66,6 +69,10 @@ Then, in this order:
 5. **Verify with remote evidence:** the running version equals the approved
    one (health or version endpoint, release page, image digest), and the
    procedure's smoke checks pass. A command that exited 0 is not proof.
+   Check liveness and readiness separately, from outside the host: a live
+   process that is not ready is a failed deploy. Read the running digest,
+   the previous version and the migration result in the deploy's own
+   session, and write `unavailable` for a field you could not read.
 6. **On failure,** run the rollback plan, verify the rollback the same way,
    and report blocked.
 
@@ -74,7 +81,8 @@ Then, in this order:
 Post one comment on the issue. First line exactly `DEPLOY: DONE` or
 `DEPLOY: BLOCKED`. Then: the approval used (comment link and author), the
 deployed SHA or version, the previous version, the steps run with their
-results, the verification evidence, and the rollback plan.
+results, the verification evidence, what was not exercised (signed-in
+paths, load), and the rollback plan.
 
 `DEPLOY: BLOCKED` covers any failure or missing, invalid or mismatched
 approval. It states the rollback state (not started, rolled back and

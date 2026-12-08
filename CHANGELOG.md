@@ -14,11 +14,19 @@ section for that version becomes the GitHub release notes. See
   full test pass per shipped artifact, pairwise matrices, a toolchain
   pinned in one place with a drift test, lockfile-keyed dependency and
   tool caches, Docker layer caching written only on push, Windows Defender
-  exclusions and cancelling superseded runs outside `main` and releases.
+  exclusions and cancelling superseded pull request runs with a
+  per-commit concurrency group everywhere else.
   A speed change now reports job times before and after with coverage
-  parity.
+  parity. A new-workflow baseline adds a weekly dependency audit and a
+  build-once, promote-by-digest release pipeline.
 
 ### Changed
+
+- `devops` deploy mode: one-way migrations named in the rollback plan,
+  liveness and readiness checked separately from outside, evidence read in
+  the deploy's own session, and the report states what was not exercised.
+- Base rules: read `gh` results from stdout only, since `gh` prints hints on
+  stderr.
 
 - `reviewer`: a CI change that removes test runs or matrix cells must show
   the test count and matrix values before and after.

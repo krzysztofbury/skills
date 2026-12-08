@@ -1,7 +1,7 @@
 # CI speed
 
 Read this for a change meant to make CI faster, and when writing a new
-workflow. Each rule names the setting per ecosystem; use the row for the
+workflow (see the baseline at the end). Each rule names the setting per ecosystem; use the row for the
 project's stack and skip the rest.
 
 ## Measure before and after
@@ -34,9 +34,10 @@ The biggest single win on most suites, on every OS.
 | Ruby | `parallel_tests` |
 
 Parallel runs expose shared state: a fixed port, a fixed temp path, a shared
-database row, a test that depends on another's side effect. Fix the test's
-isolation; a test that only passes serially is a bug, not a reason to keep
-one worker.
+database or row, a test that depends on another's side effect. Make the
+suite order-independent first (each test gets its own temp directory,
+database copy and free port), then turn on workers. A test that only passes
+serially is a bug, not a reason to keep one worker.
 
 ## Test each thing once
 
@@ -73,7 +74,13 @@ read that file:
 Where a copy cannot be avoided (a version with its checksum in a workflow,
 a digest in a Dockerfile), add a test that reads every copy and fails when
 one drifts from the source of truth. Bots such as Dependabot update one
-copy at a time; the test catches the rest.
+copy at a time, so their pull request goes red on that test until the other
+copies move with it; that is the test working.
+
+A setup action verifies downloads against the checksums it shipped with. A
+tool version newer than the action knows is checked against a list fetched
+at run time, or not at all: move the action with the tool, or pass the
+checksum explicitly.
 
 ## Cache dependencies, keyed on the lockfile
 
@@ -83,6 +90,7 @@ copy at a time; the test catches the rest.
 | Node | `actions/setup-node` with `cache: npm` (or `pnpm`, `yarn`) and `cache-dependency-path` on the lockfile |
 | Go | `actions/setup-go` caches by default, keyed on `go.sum` |
 | Rust | `Swatinem/rust-cache` |
+| Playwright browsers | `actions/cache` on `~/.cache/ms-playwright`, keyed on the lockfile; on GitHub-hosted runners install browsers without `--with-deps`, whose apt step is the slow, flaky part |
 | pre-commit and other tool environments | `actions/cache` on `~/.cache/pre-commit`, key `${{ runner.os }}-pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}` |
 
 Cache the package manager's download cache, not `node_modules` or a virtual
@@ -127,14 +135,21 @@ runner permission change never fails the job:
 ## Cancel superseded runs
 
 In the CI workflow, cancel a run when a newer push to the same pull request
-arrives, and let every run on `main` finish, since each one is the record
-of that commit:
+arrives, and let every other run finish: a run on `main` is the record of
+that commit, and a commit whose run was cancelled never gets the green CI
+or the image that a release of that exact commit requires.
 
 ```yaml
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 ```
+
+A group holds one running and one waiting run, and a newer run replaces the
+waiting one even without `cancel-in-progress`. A group per ref on `main`
+therefore skips the middle commit of three quick merges, and lets a push
+cancel the scheduled run; the per-commit group above, split by event, does
+neither.
 
 Release, publish and deploy workflows set `cancel-in-progress: false`: a
 cancelled release can stop between upload and tag. A concurrency group
@@ -142,3 +157,17 @@ also replaces a waiting run with the newer one even then. That suits a
 release that ships only the newest `main` commit; a workflow that must
 run for every commit uses a group per commit (`${{ github.sha }}`) or
 none.
+
+## New workflow baseline
+
+A new CI workflow starts with: the concurrency block above, pinned actions
+(full commit SHA) and toolchain, lockfile-keyed caches, and a scheduled run
+(weekly) of the dependency audit against the lockfile (`pip-audit` on an
+export of the lock, `npm audit`, `govulncheck`, `cargo audit`). An audit
+that runs only on pull requests misses advisories published between merges.
+
+A release pipeline builds each artifact once per `main` commit, tests that
+exact artifact (an image smoke test, the installed wheel), and publishes it
+under a commit tag. A version tag points at the artifact already tested
+(`docker buildx imagetools create` for images, the same file for
+packages); a version tag never triggers a rebuild.

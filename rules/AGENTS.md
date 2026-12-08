@@ -29,9 +29,11 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
   --exit-status`), since `gh pr checks --watch` has hung after checks
   finished, and compare the PR head (`gh pr view --json headRefOid`) with
   the reviewed SHA before `gh pr merge`, since a PR can lag behind the
-  branch and merging a stale head ships half the work. While CI runs,
-  compare each job's elapsed time with its finished siblings and report an
-  outlier at once instead of waiting.
+  branch and merging a stale head ships half the work. Read a `gh` result
+  from stdout only (`--json` with `--jq`): `gh` prints hints on stderr,
+  and parsing the two together breaks a JSON parse or a SHA comparison.
+  While CI runs, compare each job's elapsed time with its finished
+  siblings and report an outlier at once instead of waiting.
 - After merging a pull request that releases nothing, watch `main`'s CI run
   in the background and carry on; report it only if it fails. Before a tag,
   release or deploy, wait on `main`'s run for that exact commit.
