@@ -90,6 +90,143 @@ test('command-guard works when invoked through a symlink and fails safe on missi
   assert.equal(missing.decision, 'force_ask');
 });
 
+test('command-guard treats artifactDirectoryPath/scratch as a disposable root for block-dangerous', (t) => {
+  const dir = workspace(t);
+  const guard = join(hooksDir, 'command-guard.sh');
+  const artifactDir = join(dir, 'brain/conv-1');
+  const scratchDir = join(artifactDir, 'scratch');
+  mkdirSync(scratchDir, { recursive: true });
+  const scratchFile = join(scratchDir, 'pr-body.md');
+  const parentFile = join(artifactDir, 'notes.md');
+  writeFileSync(scratchFile, 'draft\n');
+  writeFileSync(parentFile, 'keep\n');
+
+  const cleanEnv = { ...process.env };
+  delete cleanEnv.CLAUDE_HOOK_DISPOSABLE_ROOTS;
+
+  const allowScratch = runBash(guard, ['block-dangerous.sh'], {
+    toolCall: { id: 't1', name: 'run_command', args: { CommandLine: `rm -f "${scratchFile}"` } },
+    cwd: dir,
+    conversationId: 'conv-1',
+    artifactDirectoryPath: artifactDir,
+  }, cleanEnv);
+  assert.deepEqual(allowScratch, { decision: 'allow' });
+
+  const blockParent = runBash(guard, ['block-dangerous.sh'], {
+    toolCall: { id: 't2', name: 'run_command', args: { CommandLine: `rm -f "${parentFile}"` } },
+    cwd: dir,
+    conversationId: 'conv-1',
+    artifactDirectoryPath: artifactDir,
+  }, cleanEnv);
+  assert.equal(blockParent.decision, 'force_ask');
+
+  // Symlinked scratch directory must not be trusted as a disposable root.
+  const outsideDir = join(dir, 'outside');
+  mkdirSync(outsideDir);
+  const linkedArtifact = join(dir, 'brain/conv-2');
+  mkdirSync(linkedArtifact, { recursive: true });
+  symlinkSync(outsideDir, join(linkedArtifact, 'scratch'));
+  const blockSymlink = runBash(guard, ['block-dangerous.sh'], {
+    toolCall: { id: 't3', name: 'run_command', args: { CommandLine: `rm -f "${join(linkedArtifact, 'scratch/file.txt')}"` } },
+    cwd: dir,
+    conversationId: 'conv-2',
+    artifactDirectoryPath: linkedArtifact,
+  }, cleanEnv);
+  assert.equal(blockSymlink.decision, 'force_ask');
+});
+
+test('command-guard honors auto-defer in Antigravity auto mode and fails closed otherwise', (t) => {
+  const dir = workspace(t);
+  const guard = join(hooksDir, 'command-guard.sh');
+  const settingsPath = join(dir, 'settings.json');
+  const xdgConfig = join(dir, 'xdg-config');
+  mkdirSync(join(xdgConfig, 'claude-hooks'), { recursive: true });
+
+  // Build a real git repo with main branch so git_push_safe classifies push origin main as protected.
+  const repoDir = join(dir, 'repo');
+  mkdirSync(repoDir);
+  const gitEnv = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_AUTHOR_NAME: 'Test',
+    GIT_AUTHOR_EMAIL: 'test@example.com',
+    GIT_COMMITTER_NAME: 'Test',
+    GIT_COMMITTER_EMAIL: 'test@example.com',
+  };
+  for (const args of [
+    ['init', '-b', 'main'],
+    ['commit', '--allow-empty', '-m', 'init'],
+  ]) {
+    const r = spawnSync('git', ['-C', repoDir, ...args], { env: gitEnv, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+  }
+
+  const baseEnv = {
+    ...gitEnv,
+    ANTIGRAVITY_CLI_SETTINGS_PATH: settingsPath,
+    XDG_CONFIG_HOME: xdgConfig,
+  };
+  delete baseEnv.CLAUDE_HOOK_AUTO_DEFER;
+  delete baseEnv.ANTIGRAVITY_HOOK_AUTO_DEFER;
+  delete baseEnv.ANTIGRAVITY_PERMISSION_MODE;
+
+  writeFileSync(settingsPath, JSON.stringify({ agentMode: 'auto' }));
+
+  // Without defer config, gh pr create still forces ask even in auto mode.
+  const noDefer = runBash(guard, ['confirm-external-impact.sh'], {
+    toolCall: { id: 't1', name: 'run_command', args: { CommandLine: 'gh pr create --title test' } },
+    cwd: repoDir,
+    conversationId: 'conv-1',
+  }, baseEnv);
+  assert.equal(noDefer.decision, 'force_ask');
+
+  // With XDG auto-defer file and agentMode: auto, deferred actions pass while high-impact ones still force_ask.
+  writeFileSync(join(xdgConfig, 'claude-hooks/auto-defer'), '# comment\npr-create,pr-merge,push-protected\n');
+  for (const cmd of [
+    'gh pr create --title test',
+    'gh pr merge 42 --squash',
+    `git -C "${repoDir}" push origin main`,
+  ]) {
+    const res = runBash(guard, ['confirm-external-impact.sh'], {
+      toolCall: { id: 't2', name: 'run_command', args: { CommandLine: cmd } },
+      cwd: repoDir,
+      conversationId: 'conv-1',
+    }, baseEnv);
+    assert.deepEqual(res, { decision: 'allow' }, `expected allow for: ${cmd}`);
+  }
+
+  for (const cmd of [
+    'gh release create v1.0.0',
+    `git -C "${repoDir}" push --force origin main`,
+    'npm publish',
+  ]) {
+    const res = runBash(guard, ['confirm-external-impact.sh'], {
+      toolCall: { id: 't3', name: 'run_command', args: { CommandLine: cmd } },
+      cwd: repoDir,
+      conversationId: 'conv-1',
+    }, baseEnv);
+    assert.equal(res.decision, 'force_ask', `expected force_ask for: ${cmd}`);
+  }
+
+  // toolPermission: strict overrides auto mode and fails closed.
+  writeFileSync(settingsPath, JSON.stringify({ agentMode: 'auto', toolPermission: 'strict' }));
+  const strictRes = runBash(guard, ['confirm-external-impact.sh'], {
+    toolCall: { id: 't4', name: 'run_command', args: { CommandLine: 'gh pr merge 42 --squash' } },
+    cwd: repoDir,
+    conversationId: 'conv-1',
+  }, baseEnv);
+  assert.equal(strictRes.decision, 'force_ask');
+
+  // Explicit empty ANTIGRAVITY_HOOK_AUTO_DEFER disables the config file.
+  writeFileSync(settingsPath, JSON.stringify({ agentMode: 'auto' }));
+  const emptyOverride = runBash(guard, ['confirm-external-impact.sh'], {
+    toolCall: { id: 't5', name: 'run_command', args: { CommandLine: 'gh pr create --title test' } },
+    cwd: repoDir,
+    conversationId: 'conv-1',
+  }, { ...baseEnv, ANTIGRAVITY_HOOK_AUTO_DEFER: '' });
+  assert.equal(emptyOverride.decision, 'force_ask');
+});
+
 test('guard-dashes blocks added em/en dashes and allows neutral or hyphenated edits', (t) => {
   const dir = workspace(t);
   const guard = join(hooksDir, 'guard-dashes.sh');

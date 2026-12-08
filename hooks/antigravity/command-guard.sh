@@ -25,12 +25,53 @@ claude_hook="${hook_path%/*}/../claude/$target"
 [[ -f "$claude_hook" ]] || ask "Command guard script $target is missing; review this command manually."
 
 input=$(cat)
-translated=$(jq -c '
+artifact_dir=$(jq -r '.artifactDirectoryPath // empty' <<<"$input" 2>/dev/null) || artifact_dir=""
+if [[ "$artifact_dir" == /* ]]; then
+  scratch_dir="${artifact_dir%/}/scratch"
+  if [[ -d "$scratch_dir" && ! -L "$scratch_dir" && -O "$scratch_dir" ]]; then
+    export CLAUDE_HOOK_DISPOSABLE_ROOTS="${CLAUDE_HOOK_DISPOSABLE_ROOTS:+${CLAUDE_HOOK_DISPOSABLE_ROOTS}:}${scratch_dir}"
+  fi
+fi
+
+permission_mode=""
+if [[ -n "${ANTIGRAVITY_PERMISSION_MODE+x}" ]]; then
+  permission_mode=$ANTIGRAVITY_PERMISSION_MODE
+else
+  settings_path=${ANTIGRAVITY_CLI_SETTINGS_PATH:-${ANTIGRAVITY_CLI_DIR:-$HOME/.gemini/antigravity-cli}/settings.json}
+  if [[ -f "$settings_path" && ! -L "$settings_path" && -r "$settings_path" ]]; then
+    agent_mode=""
+    tool_permission=""
+    IFS=$'\t' read -r agent_mode tool_permission < <(
+      jq -r '[(.agentMode // ""), (.toolPermission // "")] | @tsv' "$settings_path" 2>/dev/null || printf '\t\n'
+    ) || true
+    if [[ "$tool_permission" != "strict" && "$agent_mode" == "auto" ]]; then
+      permission_mode="auto"
+    fi
+  fi
+fi
+
+if [[ -n "${ANTIGRAVITY_HOOK_AUTO_DEFER+x}" ]]; then
+  export CLAUDE_HOOK_AUTO_DEFER="$ANTIGRAVITY_HOOK_AUTO_DEFER"
+elif [[ -z "${CLAUDE_HOOK_AUTO_DEFER+x}" ]]; then
+  defer_file="${XDG_CONFIG_HOME:-$HOME/.config}/claude-hooks/auto-defer"
+  if [[ -f "$defer_file" && ! -L "$defer_file" && -O "$defer_file" && -r "$defer_file" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line#"${line%%[![:space:]]*}"}"
+      line="${line%"${line##*[![:space:]]}"}"
+      [[ -z "$line" || "$line" == \#* ]] && continue
+      export CLAUDE_HOOK_AUTO_DEFER="$line"
+      break
+    done <"$defer_file"
+  fi
+fi
+
+translated=$(jq -c --arg permission_mode "$permission_mode" '
   {
     tool_name: "Bash",
     tool_input: {command: (.toolCall.args.CommandLine // "")},
     cwd: (.cwd // ""),
-    session_id: (.conversationId // "")
+    session_id: (.conversationId // ""),
+    permission_mode: $permission_mode
   }
 ' <<<"$input" 2>/dev/null) || ask "Could not parse the command hook payload."
 

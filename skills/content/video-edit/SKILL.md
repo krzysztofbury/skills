@@ -42,10 +42,15 @@ needs a Python with `opentimelineio`; without it the render skips that file.
    `work/preview.png` in seconds: the first and last frame of every planned
    segment through the real layout (crops, panels, the caption band on a
    short). Fix crops, scrolled screens and stale panels here, not after a render.
-7. **Render.** `python3 scripts/render.py <project>/edl.json`. After
-   subtitle-only `corrections` edits, pass `--subs-only` to rebuild `final.srt`
-   and re-burn `final_subs.mp4` from `work/program_raw.mkv` without re-rendering
-   `final.mp4`.
+7. **Render.** `python3 scripts/render.py <project>/edl.json`. Pass
+   `--clean-work` to delete the large lossless intermediates (`work/seg_*.mkv`,
+   `work/concat.txt`, `work/program_raw.mkv`) once the render finishes instead
+   of chaining `rm` in the shell (note that `--subs-only` needs
+   `work/program_raw.mkv`, so leave `--clean-work` off while iterating on
+   subtitles and run `python3 scripts/render.py <project>/edl.json --prune-work`
+   once the final pass is verified). After subtitle-only `corrections` edits,
+   pass `--subs-only` to rebuild `final.srt` and re-burn `final_subs.mp4` from
+   `work/program_raw.mkv` without re-rendering `final.mp4`.
 8. **Verify.** `python3 scripts/verify.py <project>/edl.json`, then look at
    `work/review.png` and play every `LISTEN` cut (too little quiet kept around
    it in the source, so a word or breath may be clipped). `NOTE` lines compare
