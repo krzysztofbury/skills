@@ -245,6 +245,7 @@ test('antigravity links skills into ~/.gemini/config/skills, keeps foreign links
   assert.equal(readlinkSync(join(home, '.gemini/config/skills/retro')), join(repository, 'skills/agent-ops/retro'));
   assert.equal(readlinkSync(join(home, '.gemini/config/skills/omarchy')), foreign);
   assert.equal(readlinkSync(join(home, '.gemini/config/hooks/guard-dashes.sh')), join(repository, 'hooks/antigravity/guard-dashes.sh'));
+  assert.equal(readlinkSync(join(home, '.gemini/config/statusline-command.sh')), join(repository, 'integrations/antigravity/statusline-command.sh'));
   const mergedHooks = JSON.parse(readFileSync(join(home, '.gemini/config/hooks.json'), 'utf8'));
   assert.ok(mergedHooks['skills-command-guards']);
   assert.ok(mergedHooks['skills-guard-dashes']);
