@@ -17,13 +17,19 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
   invocation (`$(git ls-remote origin refs/heads/main | cut -f1)`) or by
   copying its output; a reconstructed identifier names nothing or the wrong
   thing.
-- Before `gh pr merge`, compare the PR head (`gh pr view --json headRefOid`)
-  with the SHA you pushed. A PR can lag behind the branch; merging a stale
-  head ships half the work.
-- Wait on CI by the run ID for the pushed commit (`gh run watch ID
-  --exit-status`), not `gh pr checks --watch`, which has hung after checks
-  finished. While it runs, compare each job's elapsed time with its finished
-  siblings and report an outlier at once instead of waiting.
+- Before you merge a pull request no review has passed, run the `reviewer`
+  skill on it without being asked; add `security-auditor` when it touches
+  authentication, sessions, permissions, secrets, dependencies or lockfiles,
+  CI workflows or infrastructure, and `designer` when it changes UI.
+- Merge with `agent-merge <N>` when it is installed (`~/.local/bin`): it
+  waits on CI by run ID and merges only the head it waited on. Without it, wait by the run ID
+  for the pushed commit (`gh run watch ID --exit-status`), since
+  `gh pr checks --watch` has hung after checks finished, and compare the PR
+  head (`gh pr view --json headRefOid`) with the SHA you pushed before
+  `gh pr merge`, since a PR can lag behind the branch and merging a stale
+  head ships half the work. While CI runs, compare each job's elapsed time
+  with its finished siblings and report an outlier at once instead of
+  waiting.
 - After merging a pull request that releases nothing, watch `main`'s CI run
   in the background and carry on; report it only if it fails. Before a tag,
   release or deploy, wait on `main`'s run for that exact commit.
@@ -80,6 +86,8 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
 
 - Start a subagent only when the work does not fit one context or needs an
   independent read; speed alone is not a reason.
+- Tell a subagent started to implement an issue to follow the `developer`
+  skill.
 - Name the model and effort on every subagent call. Opus for planning,
   judgment and orchestration; Sonnet at low or medium effort for mechanical
   or bulk work such as labelling, extraction and sweeps.

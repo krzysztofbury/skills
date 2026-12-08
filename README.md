@@ -14,7 +14,9 @@ Gemini CLI, and Antigravity.
 - `integrations/`: the Claude Code status line and the
   [OpenDeck Agents control surface](integrations/opendeck/README.md).
 - `scripts/`: the installer, `agent-scratch`, a disposable scratch-directory
-  helper for agents ([docs/AGENT-SCRATCH.md](docs/AGENT-SCRATCH.md)), and
+  helper for agents ([docs/AGENT-SCRATCH.md](docs/AGENT-SCRATCH.md)),
+  `agent-merge`, which brings a pull request up to date, waits on its CI runs
+  and squash-merges the head it waited on (`agent-merge --help`), and
   model-free OpenCode checks for council isolation and skill discovery.
 
 ## Available Skills

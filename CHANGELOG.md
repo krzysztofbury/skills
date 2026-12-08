@@ -5,6 +5,35 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.16.0] - 2026-12-08
+
+### Added
+
+- `agent-merge` (`scripts/agent-merge.sh`, linked to `~/.local/bin` by the
+  installer): squash-merges one pull request under rules that require an
+  up-to-date branch, passing checks and signed commits. It runs
+  `gh pr update-branch` for a branch that is only behind, merges the base in
+  a private worktree when the only conflicts are in union files (default
+  `CHANGELOG.md`, keeping both sides), refuses an unsigned merge commit,
+  waits on every workflow run of the head by run ID, stops if the head moves,
+  and merges with `--match-head-commit`. It never rebases or force-pushes,
+  and parses gh's stdout only. `--head` pins the expected head and
+  `--dry-run` reports the plan.
+
+### Changed
+
+- Base rules: before merging a pull request no review has passed, run
+  `reviewer`, plus `security-auditor` for auth, secrets, dependency, CI or
+  infrastructure changes and `designer` for UI changes; tell a subagent that
+  implements an issue to follow `developer`. The rules on comparing the
+  head before a merge and waiting on CI by run ID are one rule that names
+  `agent-merge`.
+- `developer`: renames a branch the harness already created instead of
+  adding a second one, and updates a branch that is only behind with
+  `gh pr update-branch`.
+- `approver`: APPROVE runs `agent-merge <N> --head <SHA>` when it is
+  installed.
+
 ## [4.15.0] - 2026-12-07
 
 ### Added

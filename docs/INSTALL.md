@@ -25,7 +25,8 @@ Requires Node.js 20 or newer and `git` for git sources.
 | `--codex` | as `--agents` | `$CODEX_HOME/hooks/auto-lint.mjs`, merged into `$CODEX_HOME/hooks.json` | as `--agents` |
 | `--antigravity` | `~/.gemini/config/skills/` | `~/.gemini/config/hooks/*.sh`, merged into `~/.gemini/config/hooks.json` | `~/.gemini/config/AGENTS.md` |
 
-Every target also links `~/.local/bin/agent-scratch`.
+Every target also links `~/.local/bin/agent-scratch` and
+`~/.local/bin/agent-merge`.
 
 ### Claude Code rules in AGENTS.md
 

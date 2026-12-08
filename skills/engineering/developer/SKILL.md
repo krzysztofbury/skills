@@ -19,7 +19,11 @@ report they will read.
   code, stop (see Blocked) with your recommended answer.
 - Read the repository's `AGENTS.md` or `CLAUDE.md` and the docs they name.
   They define conventions, required checks and what never to touch.
-- Work on a new branch named after the issue, from current `main`. On a
+- Work on a new branch named after the issue, from current `main`. When
+  the harness already put you on a fresh branch of its own (an isolated
+  worktree, say), rename it with `git branch -m <issue branch>` instead of
+  creating a second one: the merge deletes only the pull request's branch,
+  and the other stays behind. On a
   branch that already has a pull request, read its `Decisions`,
   `Deviations` and every review first: they are what earlier runs learned.
 - Write the check before the code. Turn each example of done into a test,
@@ -120,9 +124,12 @@ End with one comment (on the pull request, or on the issue when blocked)
 whose first line is exactly `STATUS: READY` or `STATUS: BLOCKED`, so a
 coordinator can act on it without reading further. When a reviewer returned
 `VERDICT: CHANGES`, address every finding, push, and report again. When the
-approver returned `UPDATE`, bring the branch up to date with `main` (merge or
-rebase, as the project prefers), resolve any conflict within the issue's
-intent, rerun the checks, push, and report again.
+approver returned `UPDATE`, bring the branch up to date with `main`. A branch
+that is only behind, with no conflict, needs only `gh pr update-branch <N>`:
+GitHub writes and signs the merge commit, so a signed-commits rule stays
+satisfied. Otherwise merge or rebase `main` in, as the project prefers,
+resolve each conflict within the issue's intent, rerun the checks and push.
+Then report again.
 
 ## Blocked
 
