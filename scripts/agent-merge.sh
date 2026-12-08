@@ -17,7 +17,9 @@ that require an up-to-date branch, passing checks and signed commits:
      by hand. It never merges, commits, rebases or pushes locally.
   3. Waits for every workflow run on the head: 'gh run watch ID --exit-status'.
   4. Stops if the head moved while it waited.
-  5. Merges: 'gh pr merge PR --squash --match-head-commit SHA --delete-branch'.
+  5. Merges: 'gh pr merge PR --squash --match-head-commit SHA --delete-branch',
+     then reads the pull request back and reports it merged only when
+     GitHub shows it MERGED at SHA, even when gh pr merge exited non-zero.
 
 Options:
   --repo OWNER/NAME  Repository (default: the one gh infers from the directory).
@@ -302,14 +304,15 @@ for round in 1 2 3; do
   gh_read pr merge "$pr" "${repo_args[@]}" --squash --match-head-commit "$sha" --delete-branch >&2 || merge_failed=1
   try=1
   while :; do
-    line=$(gh_read pr view "$pr" "${repo_args[@]}" --json state,mergeCommit \
-      --jq '[.state, (.mergeCommit.oid // "")] | @tsv') || stop "cannot read #$pr after merging"
-    IFS=$'\t' read -r pr_state merge_commit <<<"$line"
+    line=$(gh_read pr view "$pr" "${repo_args[@]}" --json state,mergeCommit,headRefOid \
+      --jq '[.state, (.mergeCommit.oid // ""), .headRefOid] | @tsv') || stop "cannot read #$pr after merging"
+    IFS=$'\t' read -r pr_state merge_commit merged_head <<<"$line"
     if [[ "$pr_state" == MERGED && -n "$merge_commit" ]] || (( merge_failed || try >= attempts )); then break; fi
     sleep "$poll"
     try=$((try + 1))
   done
   [[ "$pr_state" == MERGED ]] || stop "gh pr merge refused #$pr at $sha; it is $pr_state"
+  [[ "$merged_head" == "$sha" ]] || stop "#$pr merged at $merged_head, not at $sha, the head the checks ran on; not reported as merged"
   (( ! merge_failed )) || say "gh pr merge exited non-zero, but #$pr is MERGED; check its branch"
   printf 'Merged: %s\nHead: %s\nRuns: %s\nMerge commit: %s\n' "$pr_url" "$sha" "${runs[*]}" "${merge_commit:-unknown}"
   exit 0
