@@ -19,14 +19,14 @@
       "Name": "Agent Quota",
       "UUID": "dev.krzysztof.agents.quota",
       "States": [{ "Image": "icons/quota" }],
-      "Tooltip": "Show Codex or Claude 5-hour and 7-day quota remaining; press to refresh"
+      "Tooltip": "Show Codex or Omarchy agent quotas (Claude, Gemini, Grok, or all active); press to refresh"
     },
     {
       "Icon": "icons/activity",
       "Name": "Agent Activity",
       "UUID": "dev.krzysztof.agents.activity",
       "States": [{ "Image": "icons/activity" }],
-      "Tooltip": "Show local OpenCode or Claude Code token activity; press to refresh"
+      "Tooltip": "Show local OpenCode or Omarchy agent token activity; press to refresh"
     },
     {
       "Icon": "icons/command",
@@ -40,10 +40,10 @@
   "Category": "Agents",
   "CategoryIcon": "icons/agents",
   "CodePath": "plugin.js",
-  "Description": "Herdr app agent state, Codex or Claude quota, token activity, and a Run Command key for OpenDeck",
+  "Description": "Herdr app agent state, Omarchy/Codex quotas, token activity, and a Run Command key for OpenDeck",
   "Icon": "icons/agents",
   "Name": "Agents",
   "OS": [{ "Platform": "linux", "MinimumVersion": "1.0" }],
   "Software": { "MinimumVersion": "2.14" },
-  "Version": "2.0.0"
+  "Version": "2.1.0"
 }

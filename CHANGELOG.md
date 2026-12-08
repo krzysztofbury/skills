@@ -5,6 +5,18 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.17.0] - 2026-12-08
+
+### Added
+
+- OpenDeck Agents plugin (`v2.1.0`): generalized `"source": "omarchy"` support
+  for reading any Omarchy agent usage record (`claude`, `agy`/Gemini, `grok`,
+  `codex`, etc.) with per-provider quota keys, an auto-discovered multi-provider
+  Quota Watch key (`provider: "all"`) honoring `order.json` and mirroring
+  Omarchy's `<= 10%` remaining bar alert, combined multi-provider activity
+  totals, and harness badges (`CLD`, `AGY`, `GRK`, `CDX`, `OC`) on Herdr
+  session and pulse cards. Legacy `"source": "claude"` remains supported.
+
 ## [4.16.0] - 2026-12-08
 
 ### Added

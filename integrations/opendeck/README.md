@@ -6,8 +6,8 @@ This is the actual 15-key Elgato Stream Deck MK.2 Agents page, not a generic
 deck layout. The OpenDeck plugin draws live status; the [Herdr](https://herdr.dev)
 app and its terminal runtime, herdr-core, supply agent state and focus; Codex and OpenCode supply their own local metrics. Omarchy
 provides the surrounding Linux desktop workflow. Quota and activity keys can
-instead read Claude usage from the record Omarchy's agents panel keeps (see
-[Claude usage from Omarchy](#claude-usage-from-omarchy)); only those keys call
+instead read agent usage from the records Omarchy's agents panel keeps (see
+[Agent usage from Omarchy](#agent-usage-from-omarchy)); only those keys call
 an Omarchy command, and only when pressed. A generic
 [Run Command](#run-command-key) key runs a command named in its settings and
 can show that command's on/off status.
@@ -56,7 +56,7 @@ other keys depend on separate plugins, commands, and local device settings.
 | Pulse and sessions | herdr-core JSON-RPC socket at `$XDG_RUNTIME_DIR/herdr-core/default.sock` (`terminal.list`); a press runs `herdr-app do agent.focus --terminal <address>` | 2 seconds |
 | Quota | `codex app-server --stdio` with `CODEX_HOME=~/.codex` | 5 minutes (press to force refresh) |
 | Activity | Read-only `~/.local/share/opencode/opencode.db` | 60 seconds (press to refresh) |
-| Quota and activity with `source: "claude"` | Omarchy's `~/.local/state/omarchy/agents/usage/claude.json` | 30 seconds (press to ask Omarchy to rewrite it) |
+| Quota and activity with `source: "omarchy"` (or legacy `source: "claude"`) | Omarchy's `~/.local/state/omarchy/agents/usage/<provider>.json` (auto-discovered via `order.json` when `provider: "all"`) | 30 seconds (press to ask Omarchy to rewrite it) |
 | Run Command with `statusArgs` | The configured command's stdout and exit status | `intervalSeconds`, default 5 seconds |
 
 The plugin also accepts `HC_SOCKET` and `OPENCODE_DB` environment variables.
@@ -86,28 +86,37 @@ sum as zero. The fixture test validates this expected schema only. Queries run
 synchronously and can delay all key updates on large databases; representative
 database-size performance and installed-version compatibility need local checks.
 
-## Claude usage from Omarchy
+## Agent usage from Omarchy
 
-Set `"source": "claude"` in a quota or activity key's settings to show Claude
-Code usage instead of Codex quota or OpenCode activity. The keys then read the
-record that Omarchy's `omarchy-agent-usage-claude` collector writes for the
-agents panel, at `$XDG_STATE_HOME/omarchy/agents/usage/claude.json` (default
-`~/.local/state/...`, or the path in `CLAUDE_USAGE_RECORD`). The collector owns
-the OAuth usage call and the transcript scan, so the deck never touches Claude
-credentials and does not poll the usage endpoint a second time. The record is
-reread every 30 seconds; the panel rewrites it every 15 minutes.
+Set `"source": "omarchy"` in a quota or activity key's settings to read the
+unified usage records that Omarchy's `omarchy-agent-usage-update` maintains in
+`$XDG_STATE_HOME/omarchy/agents/usage/` (default `~/.local/state/...`, or the
+directory in `OMARCHY_AGENTS_USAGE_DIR`). Legacy `"source": "claude"` remains
+supported as an alias for `{ "source": "omarchy", "provider": "claude" }` and
+continues to honor `CLAUDE_USAGE_RECORD`. Omarchy's collectors own credentials
+and transcript scans, so the deck never touches tokens or polls endpoints a
+second time. Records are reread every 30 seconds.
 
-The quota key shows the allowance left in the 5-hour and 7-day windows and the
-record's age, and turns amber with `CLAUDE STALE` once the record is older than
-30 minutes. Model-specific weekly limits are ignored. A window whose reset time
-has passed shows full allowance until the next refresh, and an unknown limit
-shows `NO DATA` rather than a full bar. Pressing it runs
-`omarchy-agent-usage-update --limits-only claude` (override the executable with
-`OMARCHY_AGENT_USAGE_UPDATE`). Activity keys show tokens for today (`hours` 24)
-or the last N days (`hours` 168 for 7), cache reads included, matching the
-Omarchy panel. Pressing one runs a full `omarchy-agent-usage-update claude`.
+- **Single provider** (`"provider": "claude" | "agy" | "grok" | "codex" | ...`):
+  shows remaining allowance across the provider's primary windows (for example
+  `5H | 7D` for Claude and Gemini/`agy`, or `WK`/`MO` for Grok) and the record's
+  age, turning amber with `<NAME> STALE` once `limitsStale` is set or the record
+  is older than 30 minutes. Pressing runs
+  `omarchy-agent-usage-update --limits-only <provider>`.
+- **Multi-provider Quota Watch** (`"provider": "all"`, the default when
+  `provider` is omitted, or an explicit `"providers": ["claude", "agy", "grok"]`):
+  discovers every Omarchy record with active limits in `order.json` order,
+  draws up to three compact meter bars on one key, promotes the tightest
+  provider if more than three exist, and lights up red (`LOW <NAME>`) when any
+  binding window drops to 10% remaining or less (matching Omarchy's agents bar
+  alert). Pressing runs `omarchy-agent-usage-update --limits-only` (all
+  providers, or the listed ones).
+- **Activity** (`dev.krzysztof.agents.activity`): sums today (`hours` 24) or
+  recent days (`hours` 168) for one provider or across all discovered providers
+  when `"provider": "all"`. Pressing runs a full `omarchy-agent-usage-update`.
+
 Keys without `source`, or with any other value, keep the Codex and OpenCode
-behavior above.
+behavior above. Override the refresh command with `OMARCHY_AGENT_USAGE_UPDATE`.
 
 ## Run Command key
 
