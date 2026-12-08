@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: agent-merge PR [--repo OWNER/NAME] [--head SHA [--update]] [--union PATH]... [--dry-run]
+Usage: agent-merge PR [--repo OWNER/NAME] [--head SHA [--update]] [--dry-run]
 
 Squash-merges one pull request of the repository (never a fork's) under rules
 that require an up-to-date branch, passing checks and signed commits:
@@ -12,10 +12,9 @@ that require an up-to-date branch, passing checks and signed commits:
   2. BEHIND: runs 'gh pr update-branch' (GitHub writes and signs the merge)
      and accepts the new head only if GitHub committed and signed it, its
      parents are the old head and the base tip, and its tree is what
-     'git merge-tree --write-tree' makes of them. DIRTY: merges the base into the head in a private worktree,
-     resolves conflicts only in union files by keeping both sides (the
-     head's first), requires 'git log -1 --format=%G?' to print G, and
-     pushes. It never rebases or force-pushes.
+     'git merge-tree --write-tree' makes of them. DIRTY: stops with
+     "UPDATE:"; the developer merges the base in and resolves the conflict
+     by hand. It never merges, commits, rebases or pushes locally.
   3. Waits for every workflow run on the head: 'gh run watch ID --exit-status'.
   4. Stops if the head moved while it waited.
   5. Merges: 'gh pr merge PR --squash --match-head-commit SHA --delete-branch'.
@@ -24,15 +23,13 @@ Options:
   --repo OWNER/NAME  Repository (default: the one gh infers from the directory).
   --head SHA         Merge only SHA, the reviewed head. A pull request that is
                      behind or conflicts stops with "UPDATE:" instead.
-  --update           With --head: bring that head up to date as in step 2 and
-                     merge only the update commit this run made.
-  --union PATH       Resolve this file's conflicts by keeping both sides.
-                     Repeatable; replaces the default, CHANGELOG.md.
-  --dry-run          Report the plan; push, update and merge nothing.
+  --update           With --head: bring a branch that is only behind up to
+                     date as in step 2 and merge only the update commit this
+                     run made. A conflict still stops with "UPDATE:".
+  --dry-run          Report the plan; update and merge nothing.
 
-BEHIND and DIRTY need the current directory inside a clone with a remote
-for the repository, and git 2.38 or newer. The merge stops when the pull request changes a .gitattributes
-file or a path both sides changed has a merge attribute.
+BEHIND needs the current directory inside a clone with a remote for the
+repository, and git 2.38 or newer, to check GitHub's update read-only.
 
 A run passes when it concludes success, skipped or neutral. Exits 0 when
 the pull request merged, or with --dry-run when no failed run, update or
@@ -47,16 +44,14 @@ pr=
 expected_head=
 dry_run=0
 update=0
-union=()
 repo_args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --repo|--head|--union)
+    --repo|--head)
       [[ $# -ge 2 && -n "$2" ]] || { usage >&2; exit 2; }
       case "$1" in
         --repo) repo_args=(--repo "$2") ;;
         --head) expected_head=$2 ;;
-        --union) union+=("$2") ;;
       esac
       shift 2
       ;;
@@ -73,7 +68,6 @@ done
 [[ -n "$pr" ]] || { usage >&2; exit 2; }
 [[ -z "$expected_head" || "$expected_head" =~ ^[0-9a-f]{40}$ ]] || { printf 'agent-merge: --head needs a full 40-character SHA\n' >&2; exit 2; }
 (( ! update )) || [[ -n "$expected_head" ]] || { printf 'agent-merge: --update needs --head\n' >&2; exit 2; }
-[[ ${#union[@]} -gt 0 ]] || union=(CHANGELOG.md)
 poll=${AGENT_MERGE_POLL_SECONDS:-10}
 wait_limit=${AGENT_MERGE_WAIT_SECONDS:-600}
 [[ "$poll" =~ ^[0-9]+$ && "$wait_limit" =~ ^[0-9]+$ ]] || { usage >&2; exit 2; }
@@ -83,37 +77,11 @@ export GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 NO_COLOR=1
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/agent-merge.XXXXXXXX")
 top=
-worktree=
 
 say() { printf 'agent-merge: %s\n' "$*" >&2; }
 stop() { say "$*"; exit 1; }
 
-# Removes only this run's worktree; a second try also takes a locked one.
-remove_worktree() {
-  [[ -n "$worktree" ]] || return 0
-  git -C "$worktree" merge --abort >/dev/null 2>&1 || true
-  if git -C "$top" worktree remove --force "$worktree" >/dev/null 2>&1 \
-    || git -C "$top" worktree remove --force --force "$worktree" >/dev/null 2>&1; then
-    worktree=
-    return 0
-  fi
-  return 1
-}
-
-# shellcheck disable=SC2317,SC2329  # invoked through trap
-cleanup() {
-  local status=$?
-  trap - EXIT
-  if remove_worktree; then
-    rm -rf -- "$work"
-  else
-    say "Worktree retained, remove it with: git worktree remove --force $worktree"
-    find "$work" -mindepth 1 -maxdepth 1 ! -name worktree -exec rm -rf -- {} +
-    [[ "$status" -ne 0 ]] || status=1
-  fi
-  exit "$status"
-}
-trap cleanup EXIT
+trap 'rm -rf -- "$work"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -163,17 +131,6 @@ read_settled_pr() {
     try=$((try + 1))
     read_pr
   done
-}
-
-wait_for_head() {
-  local want=$1 try=1
-  read_pr
-  while [[ "$head" != "$want" ]] && (( try < attempts )); do
-    sleep "$poll"
-    try=$((try + 1))
-    read_pr
-  done
-  [[ "$head" == "$want" ]] || stop "#$pr head is $head, expected $want"
 }
 
 wait_for_new_head() {
@@ -248,91 +205,8 @@ find_remote() {
   stop "no git remote of this clone points to $slug"
 }
 
-is_union() {
-  local path
-  for path in "${union[@]}"; do
-    [[ "$1" == "$path" ]] && return 0
-  done
-  return 1
-}
-
-union_resolve() {
-  local path=$1 stages
-  stages=$(git -C "$worktree" ls-files -u -z -- "$path" | tr '\0' '\n' | awk '{print $3}' | sort -u | tr -d '\n')
-  case "$stages" in
-    123) git -C "$worktree" show ":1:$path" >"$work/base" ;;
-    23) : >"$work/base" ;;
-    *) return 1 ;;
-  esac
-  git -C "$worktree" show ":2:$path" >"$work/ours"
-  git -C "$worktree" show ":3:$path" >"$work/theirs"
-  git merge-file --union "$work/ours" "$work/base" "$work/theirs"
-  cp -- "$work/ours" "$worktree/$path"
-  git -C "$worktree" add -- "$path"
-}
-
-# Why: git takes merge drivers from .gitattributes, which the pull request
-# controls; a driver could merge a real conflict cleanly, unreviewed.
-check_merge_attributes() {
-  local base=$1 fork_point path attribute value other head_paths=() base_paths=() steered=()
-  fork_point=$(git -C "$worktree" merge-base HEAD "$base") || stop "no merge base for $head_ref and $base_ref"
-  while IFS= read -r -d '' path; do head_paths+=("$path"); done \
-    < <(git -C "$worktree" diff -z --no-renames --name-only "$fork_point" HEAD)
-  [[ ${#head_paths[@]} -gt 0 ]] || return 0
-  for path in "${head_paths[@]}"; do
-    if [[ "$path" == .gitattributes || "$path" == */.gitattributes ]]; then
-      stop "#$pr changes .gitattributes ($path), which steers how git merges; merge $base_ref into $head_ref by hand"
-    fi
-  done
-  while IFS= read -r -d '' path; do base_paths+=("$path"); done \
-    < <(git -C "$worktree" diff -z --no-renames --name-only "$fork_point" "$base")
-  [[ ${#base_paths[@]} -gt 0 ]] || return 0
-  while IFS= read -r -d '' path && IFS= read -r -d '' attribute && IFS= read -r -d '' value; do
-    [[ "$attribute" == merge && "$value" != unspecified ]] || continue
-    for other in "${base_paths[@]}"; do
-      if [[ "$other" == "$path" ]]; then
-        steered+=("$path")
-        break
-      fi
-    done
-  done < <(printf '%s\0' "${head_paths[@]}" | git -C "$worktree" check-attr -z --stdin merge)
-  [[ ${#steered[@]} -eq 0 ]] \
-    || stop "merge attributes on paths both sides changed: ${steered[*]}; agent-merge resolves only its --union files, itself. Merge $base_ref into $head_ref by hand."
-}
-
-merge_base() {
-  top=$(git rev-parse --show-toplevel 2>/dev/null) || stop "#$pr conflicts with $base_ref; run agent-merge inside a clone of the repository to merge it"
-  local remote conflicted=() others=() resolved=() path signature merged
-  find_remote
-  git -C "$top" fetch --quiet --no-tags "$remote" \
-    "+refs/heads/$base_ref:refs/remotes/$remote/$base_ref" \
-    "+refs/heads/$head_ref:refs/remotes/$remote/$head_ref" >&2 || stop "git fetch $remote failed"
-  [[ "$(git -C "$top" rev-parse "refs/remotes/$remote/$head_ref")" == "$head" ]] \
-    || stop "$remote/$head_ref is not #$pr's head $head; the head moved"
-  git -C "$top" worktree add --quiet --detach "$work/worktree" "$head" >&2 || stop "cannot create a worktree at $head"
-  worktree="$work/worktree"
-  check_merge_attributes "refs/remotes/$remote/$base_ref"
-  if ! git -C "$worktree" merge --no-ff --no-edit "refs/remotes/$remote/$base_ref" >&2; then
-    while IFS= read -r -d '' path; do conflicted+=("$path"); done < <(git -C "$worktree" diff -z --name-only --diff-filter=U)
-    [[ ${#conflicted[@]} -gt 0 ]] || stop "git merge $remote/$base_ref failed without a conflict"
-    for path in "${conflicted[@]}"; do
-      if is_union "$path" && union_resolve "$path"; then resolved+=("$path"); else others+=("$path"); fi
-    done
-    [[ ${#others[@]} -eq 0 ]] || stop "conflicts outside the union files: ${others[*]}; pushed nothing, merged nothing. Merge $base_ref into $head_ref by hand."
-    git -C "$worktree" commit --quiet --no-edit >&2 || stop "cannot commit the merge of $base_ref"
-  fi
-  signature=$(git -C "$worktree" log -1 --format=%G?)
-  [[ "$signature" == G ]] || stop "the merge commit is not signed with a trusted key (%G? printed '$signature'); pushed nothing. Configure commit signing."
-  merged=$(git -C "$worktree" rev-parse HEAD)
-  if (( dry_run )); then
-    printf 'Would push merge commit %s of %s into %s (union-resolved: %s), then wait for checks and merge #%s.\n' \
-      "$merged" "$base_ref" "$head_ref" "${resolved[*]:-none}" "$pr"
-    exit 0
-  fi
-  git -C "$worktree" push --quiet "$remote" "HEAD:refs/heads/$head_ref" >&2 || stop "git push to $head_ref was rejected; the head moved"
-  remove_worktree || stop "cannot remove the worktree $worktree"
-  [[ ${#resolved[@]} -eq 0 ]] || say "union-resolved ${resolved[*]}; check that their version headings still hold"
-  wait_for_head "$merged"
+conflict_stop() {
+  stop "UPDATE: #$pr conflicts with $base_ref, so it cannot merge as it is. The developer must merge $base_ref into $head_ref and resolve the conflict by hand (never rebase or force-push), push, and have it reviewed again; agent-merge resolves no conflicts."
 }
 
 # Why: GitHub counts skipped and neutral runs as passing required checks,
@@ -392,7 +266,7 @@ for round in 1 2 3; do
     DRAFT) stop "#$pr is a draft" ;;
     UNKNOWN) stop "GitHub has not settled whether #$pr can merge; try again" ;;
     BEHIND) update_allowed "is behind"; update_branch ;;
-    DIRTY) update_allowed "conflicts with"; merge_base ;;
+    DIRTY) conflict_stop ;;
   esac
   sha=$head
   watch_runs "$sha"

@@ -127,8 +127,10 @@ coordinator can act on it without reading further. When a reviewer returned
 approver returned `UPDATE`, bring the branch up to date with `main`. A branch
 that is only behind, with no conflict, needs only `gh pr update-branch <N>`:
 GitHub writes and signs the merge commit, so a signed-commits rule stays
-satisfied. Otherwise merge or rebase `main` in, as the project prefers,
-resolve each conflict within the issue's intent, rerun the checks and push.
+satisfied. A conflicted branch is yours to fix, since `agent-merge` resolves
+no conflicts: merge `main` into the branch by hand, resolve each conflict,
+`CHANGELOG.md` included, within the issue's intent, commit the merge, rerun
+the checks and push it as a new commit, never by rebasing or force-pushing.
 Then report again.
 
 ## Blocked
