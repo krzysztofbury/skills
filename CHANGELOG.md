@@ -5,6 +5,15 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.19.1] - 2026-12-08
+
+### Changed
+
+- CI caches pre-commit hook environments, keyed on
+  `.pre-commit-config.yaml`, and cancels superseded pull request runs.
+  Runs on `main` use one concurrency group per commit, so none is cancelled
+  or replaced while waiting.
+
 ## [4.19.0] - 2026-12-08
 
 ### Added
