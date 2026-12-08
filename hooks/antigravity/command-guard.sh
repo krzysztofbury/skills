@@ -26,7 +26,8 @@ claude_hook="${hook_path%/*}/../claude/$target"
 
 input=$(cat)
 artifact_dir=$(jq -r '.artifactDirectoryPath // empty' <<<"$input" 2>/dev/null) || artifact_dir=""
-if [[ "$artifact_dir" == /* ]]; then
+if [[ "$artifact_dir" == /* && "$artifact_dir" != *:* && "$artifact_dir" != *$'\n'* ]] \
+  && [[ -d "$artifact_dir" && ! -L "$artifact_dir" && -O "$artifact_dir" ]]; then
   scratch_dir="${artifact_dir%/}/scratch"
   if [[ -d "$scratch_dir" && ! -L "$scratch_dir" && -O "$scratch_dir" ]]; then
     export CLAUDE_HOOK_DISPOSABLE_ROOTS="${CLAUDE_HOOK_DISPOSABLE_ROOTS:+${CLAUDE_HOOK_DISPOSABLE_ROOTS}:}${scratch_dir}"
@@ -37,24 +38,32 @@ permission_mode=""
 if [[ -n "${ANTIGRAVITY_PERMISSION_MODE+x}" ]]; then
   permission_mode=$ANTIGRAVITY_PERMISSION_MODE
 else
-  settings_path=${ANTIGRAVITY_CLI_SETTINGS_PATH:-${ANTIGRAVITY_CLI_DIR:-$HOME/.gemini/antigravity-cli}/settings.json}
-  if [[ -f "$settings_path" && ! -L "$settings_path" && -r "$settings_path" ]]; then
-    agent_mode=""
-    tool_permission=""
-    IFS=$'\t' read -r agent_mode tool_permission < <(
-      jq -r '[(.agentMode // ""), (.toolPermission // "")] | @tsv' "$settings_path" 2>/dev/null || printf '\t\n'
-    ) || true
-    if [[ "$tool_permission" != "strict" && "$agent_mode" == "auto" ]]; then
-      permission_mode="auto"
-    fi
+  settings_path=""
+  if [[ -n "${ANTIGRAVITY_CLI_SETTINGS_PATH:-}" ]]; then
+    settings_path=$ANTIGRAVITY_CLI_SETTINGS_PATH
+  elif [[ -n "${ANTIGRAVITY_CLI_DIR:-}" ]]; then
+    settings_path="${ANTIGRAVITY_CLI_DIR%/}/settings.json"
+  elif [[ -n "${HOME:-}" ]]; then
+    settings_path="${HOME%/}/.gemini/antigravity-cli/settings.json"
+  fi
+  if [[ -n "$settings_path" && -f "$settings_path" && ! -L "$settings_path" && -r "$settings_path" ]]; then
+    permission_mode=$(
+      jq -r 'if type == "object" and .agentMode == "auto" and .toolPermission != "strict" then "auto" else "" end' \
+        "$settings_path" 2>/dev/null || true
+    )
   fi
 fi
 
 if [[ -n "${ANTIGRAVITY_HOOK_AUTO_DEFER+x}" ]]; then
   export CLAUDE_HOOK_AUTO_DEFER="$ANTIGRAVITY_HOOK_AUTO_DEFER"
 elif [[ -z "${CLAUDE_HOOK_AUTO_DEFER+x}" ]]; then
-  defer_file="${XDG_CONFIG_HOME:-$HOME/.config}/claude-hooks/auto-defer"
-  if [[ -f "$defer_file" && ! -L "$defer_file" && -O "$defer_file" && -r "$defer_file" ]]; then
+  defer_file=""
+  if [[ -n "${XDG_CONFIG_HOME:-}" ]]; then
+    defer_file="${XDG_CONFIG_HOME%/}/claude-hooks/auto-defer"
+  elif [[ -n "${HOME:-}" ]]; then
+    defer_file="${HOME%/}/.config/claude-hooks/auto-defer"
+  fi
+  if [[ -n "$defer_file" && -f "$defer_file" && ! -L "$defer_file" && -O "$defer_file" && -r "$defer_file" ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
       line="${line#"${line%%[![:space:]]*}"}"
       line="${line%"${line##*[![:space:]]}"}"

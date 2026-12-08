@@ -354,7 +354,7 @@ def write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, tim
 def clean_work(work):
     """Remove large lossless render intermediates while keeping render.json, bleep.wav and sheets."""
     removed = 0
-    if not work.is_dir():
+    if work.is_symlink() or not work.is_dir():
         return 0
     targets = list(work.glob("seg_*.mkv")) + [work / "concat.txt", work / "program_raw.mkv"]
     for path in targets:
@@ -365,7 +365,12 @@ def clean_work(work):
 
 
 def main():
-    edl_path = Path(sys.argv[1]).resolve()
+    positional = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(positional) != 1:
+        sys.exit("usage: python3 render.py <project>/edl.json [--preview | --subs-only | --prune-work] [--clean-work]")
+    edl_path = Path(positional[0]).resolve()
+    if not edl_path.is_file():
+        sys.exit(f"EDL file not found: {edl_path}")
     d = edl_path.parent
     work = d / "work"
     if "--prune-work" in sys.argv:
@@ -413,6 +418,9 @@ def main():
                 sys.exit(f"updated final.srt, but {program} is missing; run a full render to re-burn final_subs.mp4")
             _, norm = measure_loudnorm(program)
             write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, timeline, words_out, caption_y)
+        if "--clean-work" in sys.argv:
+            n = clean_work(work)
+            print(f"cleaned {n} intermediate file(s) from {work}")
         print(f"updated subtitles: {d / 'final.srt'}")
         return
     if edl.get("jumpcut"):

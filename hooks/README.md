@@ -32,14 +32,18 @@ next to it. A missing helper makes every Bash command ask for confirmation.
   payloads to the shared `claude/` command guards (`block-dangerous.sh`,
   `confirm-external-impact.sh`, `guard-readonly-postgres.sh`) and maps their
   `ask` responses to `force_ask`. It appends `<artifactDirectoryPath>/scratch`
-  (when it is an existing, owned non-symlink directory) to
+  (when both `artifactDirectoryPath` and `scratch` are existing, owned
+  non-symlink directories without `:` or newlines) to
   `CLAUDE_HOOK_DISPOSABLE_ROOTS` so cleaning up the current session's scratch
   files passes `block-dangerous.sh`. When Antigravity CLI `settings.json` has
   `"agentMode": "auto"` (and `toolPermission` is not `"strict"`), it passes
   `permission_mode: "auto"` to the guards and honors `ANTIGRAVITY_HOOK_AUTO_DEFER`,
   `CLAUDE_HOOK_AUTO_DEFER`, or `${XDG_CONFIG_HOME:-~/.config}/claude-hooks/auto-defer`
-  so configured `confirm-external-impact.sh` checks defer to Antigravity's own
-  permission rules and auto classifier. Note that user `hooks.json` hooks in
+  (first non-empty, non-`#` line, comma-separated without spaces, e.g.
+  `pr-create,pr-merge,push-protected`) so configured `confirm-external-impact.sh`
+  checks defer to Antigravity's own permission rules and auto classifier (note
+  that `settings.json` reflects the configured default `agentMode`, not
+  per-session `--mode` flags). Note that user `hooks.json` hooks in
   Antigravity fail open on runner errors (missing binary, timeout, invalid JSON).
 - `antigravity/guard-dashes.sh` refuses `edit_file` and `write_file` calls that
   add em or en dashes (U+2014, U+2013).
