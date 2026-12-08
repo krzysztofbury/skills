@@ -5,6 +5,15 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.20.1] - 2026-12-08
+
+### Fixed
+
+- `agent-merge`: the read-back after a merge also compares the merged head
+  with the SHA the checks ran on, and stops without `Merged:` when they
+  differ, so a push and merge by someone else between the check and the merge
+  call is never reported as the reviewed head.
+
 ## [4.20.0] - 2026-12-08
 
 ### Added

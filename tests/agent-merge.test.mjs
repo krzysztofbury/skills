@@ -90,6 +90,12 @@ if (group === 'pr' && command === 'view') {
   } else {
     pr.state = 'MERGED';
     state.mergeCommit = state.squashCommit;
+    if (state.mergedAtOtherHead) {
+      // Someone pushed and merged between the check and this call.
+      pr.headRefOid = state.mergedAtOtherHead;
+      process.stderr.write('Head branch was modified. Review and try the merge again.\n');
+      status = 1;
+    }
     if (state.localBranchDeleteFails) {
       process.stderr.write("failed to delete local branch feature: error: cannot delete branch 'feature' used by worktree\n");
       status = 1;
@@ -269,6 +275,14 @@ test('a merge that gh reports as failed after the pull request merged is read ba
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, new RegExp('Merge commit: ' + MERGE_COMMIT));
   assert.match(result.stderr, /gh pr merge exited non-zero, but #7 is MERGED/);
+});
+
+test('a failed merge read back as merged at another head is not reported as merged', (t) => {
+  const fixture = setup(t, { mergedAtOtherHead: SHA_C, runs: { [SHA_A]: [{ id: 91, conclusion: 'success' }] } });
+  const result = fixture.run(['7', '--head', SHA_A]);
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.stdout, /Merged:/);
+  assert.match(result.stderr, new RegExp(SHA_C + '.*' + SHA_A + '|' + SHA_A + '.*' + SHA_C));
 });
 
 test('--dry-run reports the merge it would make and changes nothing', (t) => {
