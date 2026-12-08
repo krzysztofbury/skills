@@ -10,8 +10,9 @@ section for that version becomes the GitHub release notes. See
 ### Changed
 
 - CI caches pre-commit hook environments, keyed on
-  `.pre-commit-config.yaml`, and cancels superseded pull request runs; runs
-  on `main` always finish.
+  `.pre-commit-config.yaml`, and cancels superseded pull request runs.
+  Runs on `main` use one concurrency group per commit, so none is cancelled
+  or replaced while waiting.
 
 ## [4.18.0] - 2026-12-08
 
