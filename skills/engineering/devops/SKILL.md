@@ -20,6 +20,12 @@ commands run with results, how to roll it back). Where possible prove the
 change without production: `docker build`, `actionlint`, a dry run, a
 workflow on the branch. Never print or commit a secret.
 
+For a change meant to make CI faster, and for a new workflow, read
+[CI speed](references/ci-speed.md). A speed change is done when the pull
+request shows each touched job's time before and after (warm and cold
+cache, with run links) and the same test count and matrix values as
+before; a change that drops either says so in its title.
+
 These pull requests are always escalated by the `approver` (CI, deploy and
 infrastructure are on every escalation policy), so say in the pull request
 what the owner should check. Never merge.
@@ -52,7 +58,10 @@ Then, in this order:
    procedure: stop and ask; do not invent one.
 2. **Rollback plan, written before acting.** Record the currently deployed
    version (from remote evidence), the exact rollback command, and what
-   failure triggers it. Put it in the report draft now.
+   failure triggers it. A database migration is one-way unless the
+   procedure says otherwise: the rollback restores the previous version's
+   code, not its schema, and the plan says so. Put it in the report draft
+   now.
 3. **Pre-checks.** CI green on the approved SHA, required access works, any
    pre-deploy step in the procedure done.
 4. **Deploy** exactly the approved SHA or version, with the documented
@@ -60,6 +69,10 @@ Then, in this order:
 5. **Verify with remote evidence:** the running version equals the approved
    one (health or version endpoint, release page, image digest), and the
    procedure's smoke checks pass. A command that exited 0 is not proof.
+   Check liveness and readiness separately, from outside the host: a live
+   process that is not ready is a failed deploy. Read the running digest,
+   the previous version and the migration result in the deploy's own
+   session, and write `unavailable` for a field you could not read.
 6. **On failure,** run the rollback plan, verify the rollback the same way,
    and report blocked.
 
@@ -68,7 +81,8 @@ Then, in this order:
 Post one comment on the issue. First line exactly `DEPLOY: DONE` or
 `DEPLOY: BLOCKED`. Then: the approval used (comment link and author), the
 deployed SHA or version, the previous version, the steps run with their
-results, the verification evidence, and the rollback plan.
+results, the verification evidence, what was not exercised (signed-in
+paths, load), and the rollback plan.
 
 `DEPLOY: BLOCKED` covers any failure or missing, invalid or mismatched
 approval. It states the rollback state (not started, rolled back and

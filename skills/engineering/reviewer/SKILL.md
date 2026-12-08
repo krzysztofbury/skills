@@ -30,6 +30,9 @@ writer reviewing its own work misses the same things twice.
   the other platform. A test that cannot tell the change from that version
   is a finding; name the case it misses. When you find a bug the tests did
   not catch, the finding names the test that would have.
+- A CI change that removes test runs or matrix cells must list the test
+  count and every matrix value before and after. A value or a test that
+  silently stops running is a finding, however much time it saves.
 - Note anything the approver should weigh, such as a change to a deploy,
   dependency, migration or auth file, even when the code itself is fine.
 
