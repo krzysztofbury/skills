@@ -136,8 +136,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 ```
 
-Release, publish and deploy workflows get no `cancel-in-progress`: a
+Release, publish and deploy workflows set `cancel-in-progress: false`: a
 cancelled release can stop between upload and tag. A concurrency group
-also replaces a waiting run with the newer one even without
-`cancel-in-progress`, so a workflow that must run for every commit uses
-a group per commit (`${{ github.sha }}`) or none.
+also replaces a waiting run with the newer one even then. That suits a
+release that ships only the newest `main` commit; a workflow that must
+run for every commit uses a group per commit (`${{ github.sha }}`) or
+none.

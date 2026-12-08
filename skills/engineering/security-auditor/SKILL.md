@@ -35,9 +35,9 @@ know where data comes from and who can reach it. Check what the diff touches:
   run later restores (a write from `pull_request_target` or `workflow_run`
   code that checks out the pull request, a key without the lockfile hash),
   a downloaded tool or binary without a pinned checksum or digest, a
-  Windows Defender exclusion wider than the workspace and temp folders, and
-  `cancel-in-progress` or a shared concurrency group on a release, publish
-  or deploy workflow.
+  Windows Defender exclusion wider than the workspace and temp folders,
+  `cancel-in-progress: true` on a release, publish or deploy workflow, and
+  a shared concurrency group on one that must run for every commit.
 - Infrastructure: public exposure, wildcard IAM, disabled TLS checks.
 
 Skip what the diff does not touch. No generic advice ("consider rate
