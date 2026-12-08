@@ -26,7 +26,14 @@ Requires Node.js 20 or newer and `git` for git sources.
 | `--antigravity` | `~/.gemini/config/skills/` | `~/.gemini/config/hooks/*.sh`, merged into `~/.gemini/config/hooks.json`; `~/.gemini/config/statusline-command.sh` | `~/.gemini/config/AGENTS.md` |
 
 Every target also links `~/.local/bin/agent-scratch` and
-`~/.local/bin/agent-merge`.
+`~/.local/bin/agent-merge`. A file or link already at either path that points
+elsewhere is reported as a conflict and kept; remove it and rerun to take the
+installer's link.
+
+A runner that lets an unattended agent merge through `agent-merge` sets
+`AGENT_MERGE_REPO=OWNER/NAME` in the agent's environment. `agent-merge` then
+merges only in that repository and exits 2 on a different `--repo`, so text
+the agent reads cannot point it at another repository.
 
 ### Claude Code rules in AGENTS.md
 

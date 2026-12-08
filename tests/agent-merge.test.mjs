@@ -491,6 +491,30 @@ test('a pull request that is no longer open stops at the first read', (t) => {
   assert.equal(calls(fixture, 'pr', 'view').length, 1);
 });
 
+test('AGENT_MERGE_REPO names the repository when no --repo is given', (t) => {
+  const fixture = setup(t, { runs: { [SHA_A]: [{ id: 81, conclusion: 'success' }] } });
+  const result = fixture.run(['7', '--head', SHA_A], { env: { AGENT_MERGE_REPO: 'acme/widgets' } });
+  assert.equal(result.status, 0, result.stderr);
+  for (const call of fixture.state().calls) assert.equal(call[call.indexOf('--repo') + 1], 'acme/widgets', call.join(' '));
+  assert.deepEqual(mergedAt(fixture), [SHA_A]);
+});
+
+test('AGENT_MERGE_REPO refuses a different --repo before any gh call', (t) => {
+  const fixture = setup(t, { runs: { [SHA_A]: [{ id: 82, conclusion: 'success' }] } });
+  const result = fixture.run(['7', '--head', SHA_A, '--repo', 'acme/other'], { env: { AGENT_MERGE_REPO: 'acme/widgets' } });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /AGENT_MERGE_REPO pins acme\/widgets/);
+  assert.deepEqual(fixture.state().calls, []);
+});
+
+test('a pull request that gh resolves outside the pinned repository is not merged', (t) => {
+  const fixture = setup(t, { runs: { [SHA_A]: [{ id: 83, conclusion: 'success' }] } });
+  const result = fixture.run(['7', '--head', SHA_A], { env: { AGENT_MERGE_REPO: 'acme/gadgets' } });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /not the pinned acme\/gadgets/);
+  assert.deepEqual(mergedAt(fixture), []);
+});
+
 test('usage errors exit 2 and --help exits 0', (t) => {
   const fixture = setup(t, {});
   for (const args of [[], ['seven'], ['7', '--union', 'CHANGELOG.md'], ['7', '--head', 'abc123'], ['7', '8'], ['7', '--update']]) {

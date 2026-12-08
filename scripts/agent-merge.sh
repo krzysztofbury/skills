@@ -34,7 +34,14 @@ repository, and git 2.38 or newer, to check GitHub's update read-only.
 A run passes when it concludes success, skipped or neutral. Exits 0 when
 the pull request merged, or with --dry-run when no failed run, update or
 conflict would stop it (runs still in progress are listed); 1 when
-it stopped; 2 on bad usage. AGENT_MERGE_POLL_SECONDS (default 10) and
+it stopped; 2 on bad usage.
+
+AGENT_MERGE_REPO=OWNER/NAME pins the repository: agent-merge merges only
+there, a different --repo exits 2 before any gh call, and a pull request
+that gh resolves elsewhere stops. A runner that lets an agent call
+agent-merge sets it, so text the agent reads cannot choose the repository.
+
+AGENT_MERGE_POLL_SECONDS (default 10) and
 AGENT_MERGE_WAIT_SECONDS (default 600) bound the waits for GitHub to settle
 the merge state, head and runs.
 EOF
@@ -68,6 +75,15 @@ done
 [[ -n "$pr" ]] || { usage >&2; exit 2; }
 [[ -z "$expected_head" || "$expected_head" =~ ^[0-9a-f]{40}$ ]] || { printf 'agent-merge: --head needs a full 40-character SHA\n' >&2; exit 2; }
 (( ! update )) || [[ -n "$expected_head" ]] || { printf 'agent-merge: --update needs --head\n' >&2; exit 2; }
+pinned=${AGENT_MERGE_REPO:-}
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+if [[ -n "$pinned" ]]; then
+  [[ "$pinned" =~ ^([A-Za-z0-9.-]+/)?[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] \
+    || { printf 'agent-merge: AGENT_MERGE_REPO must be OWNER/NAME or HOST/OWNER/NAME\n' >&2; exit 2; }
+  [[ ${#repo_args[@]} -eq 0 || "$(lower "${repo_args[1]}")" == "$(lower "$pinned")" ]] \
+    || { printf 'agent-merge: AGENT_MERGE_REPO pins %s; --repo %s is not allowed\n' "$pinned" "${repo_args[1]}" >&2; exit 2; }
+  repo_args=(--repo "$pinned")
+fi
 poll=${AGENT_MERGE_POLL_SECONDS:-10}
 wait_limit=${AGENT_MERGE_WAIT_SECONDS:-600}
 [[ "$poll" =~ ^[0-9]+$ && "$wait_limit" =~ ^[0-9]+$ ]] || { usage >&2; exit 2; }
@@ -258,6 +274,7 @@ watch_runs() {
 
 read_settled_pr
 pin_repository
+[[ -z "$pinned" || "$(lower "${repo_args[1]}")" == "$(lower "$pinned")" ]] || stop "#$pr resolves to ${repo_args[1]}, not the pinned $pinned; not merged"
 [[ "$cross_repo" == false ]] || stop "#$pr comes from a fork; agent-merge merges only branches of $slug"
 [[ -z "$expected_head" || "$head" == "$expected_head" ]] || stop "#$pr head is $head, not the expected $expected_head"
 for round in 1 2 3; do
