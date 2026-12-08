@@ -31,23 +31,40 @@ const pr = state.pr;
 const realGit = (...a) => execFileSync(process.env.REAL_GIT, ['--git-dir', state.bare, ...a], { encoding: 'utf8' }).trim();
 if (state.bare) {
   pr.headRefOid = realGit('rev-parse', 'refs/heads/' + pr.headRefName);
-  if (pr.headRefOid !== state.initialHead && pr.mergeStateStatus === 'DIRTY') pr.mergeStateStatus = 'CLEAN';
+  if (pr.headRefOid !== state.initialHead && ['DIRTY', 'BEHIND'].includes(pr.mergeStateStatus)) pr.mergeStateStatus = 'CLEAN';
 }
 const [group, command] = args;
+const findRun = (id) => [...Object.values(state.runs).flat(), ...(state.runsForPushedHead ?? [])].find((r) => String(r.id) === id);
 const fields = (option('--json') ?? '').split(',');
 const row = (object) => fields.map((field) => String(object[field] ?? '')).join('\t') + '\n';
 let status = 0;
 if (group === 'pr' && command === 'view') {
   process.stdout.write(row({ ...pr, mergeCommit: state.mergeCommit ?? '' }));
-} else if (group === 'pr' && command === 'update-branch') {
+} else if (group === 'pr' && command === 'update-branch' && !state.bare) {
   pr.headRefOid = state.updatedHead;
+  pr.mergeStateStatus = 'CLEAN';
+} else if (group === 'pr' && command === 'update-branch') {
+  // Writes the head the test asks for into the local "GitHub" remote.
+  const old = pr.headRefOid;
+  const tip = realGit('rev-parse', 'refs/heads/' + pr.baseRefName);
+  const mergeTree = realGit('merge-tree', '--write-tree', old, tip).split('\n')[0];
+  const commit = (tree, ...parents) => realGit('commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-m', 'Merge main into feature');
+  const mode = state.update ?? 'github';
+  let head = mode === 'uptodate' ? old : commit(mergeTree, old, tip);
+  if (mode === 'tampered') head = commit(realGit('rev-parse', tip + '^{tree}'), old, tip);
+  if (mode === 'stacked') head = commit(mergeTree, head);
+  if (mode === 'raced' || mode === 'uptodate') process.stderr.write('! PR branch already up-to-date\n');
+  realGit('update-ref', 'refs/heads/' + pr.headRefName, head);
+  pr.headRefOid = head;
   pr.mergeStateStatus = 'CLEAN';
 } else if (group === 'api') {
   const path = args.find((a) => a.startsWith('repos/'));
   let match;
-  if ((match = path.match(/^repos\/acme\/widgets\/commits\/([0-9a-f]{40})$/))) {
+  if ((match = path.match(/^repos\/acme\/widgets\/commits\/([0-9a-f]{40})$/)) && args.join(' ').includes('parents')) {
     const parents = state.bare ? realGit('rev-list', '--parents', '-n', '1', match[1]).split(' ').slice(1) : state.parents[match[1]] ?? [];
     process.stdout.write(parents.map((p) => p + '\n').join(''));
+  } else if (match) {
+    process.stdout.write((state.committerLogin ?? 'web-flow') + '\t' + String(state.verified ?? true) + '\n');
   } else if ((match = path.match(/^repos\/acme\/widgets\/git\/ref\/heads\/(.+)$/))) {
     process.stdout.write((state.bare ? realGit('rev-parse', 'refs/heads/' + match[1]) : state.baseTip) + '\n');
   } else {
@@ -57,8 +74,11 @@ if (group === 'pr' && command === 'view') {
   const sha = option('--commit');
   const runs = state.runs[sha] ?? (state.runsForPushedHead && sha === pr.headRefOid && sha !== state.initialHead ? state.runsForPushedHead : []);
   process.stdout.write(runs.map((run) => row({ databaseId: run.id, status: run.status ?? 'completed', conclusion: run.status ? '' : run.conclusion })).join(''));
+} else if (group === 'run' && command === 'view') {
+  const run = findRun(args[2]);
+  process.stdout.write(row({ status: 'completed', conclusion: run ? run.conclusion : '' }));
 } else if (group === 'run' && command === 'watch') {
-  const run = [...Object.values(state.runs).flat(), ...(state.runsForPushedHead ?? [])].find((r) => String(r.id) === args[2]);
+  const run = findRun(args[2]);
   if (state.moveHeadOnWatch) pr.headRefOid = state.moveHeadOnWatch;
   if (state.behindAfterWatch) pr.mergeStateStatus = 'BEHIND';
   status = run && run.conclusion === 'success' ? 0 : 1;
@@ -173,33 +193,6 @@ test('gh hint noise on stderr does not reach the parsed head or run IDs', (t) =>
   assert.match(result.stdout, /Runs: 21\n/);
 });
 
-test('a branch that is only behind is updated by GitHub, then merged at its new head', (t) => {
-  const fixture = setup(t, {
-    pr: { mergeStateStatus: 'BEHIND' }, updatedHead: SHA_B, parents: { [SHA_B]: [SHA_A, BASE_TIP] },
-    runs: { [SHA_A]: [{ id: 31, conclusion: 'success' }], [SHA_B]: [{ id: 32, conclusion: 'success' }] },
-  });
-  const result = fixture.run(['7']);
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(calls(fixture, 'pr', 'update-branch').length, 1);
-  assert.deepEqual(calls(fixture, 'run', 'watch').map((c) => c[2]), ['32']);
-  assert.deepEqual(mergedAt(fixture), [SHA_B]);
-  assert.equal(fixture.gitLog(), '');
-});
-
-test('a head after update-branch that is not exactly the update merge stops before the merge', (t) => {
-  for (const parents of [[SHA_C], [SHA_A, SHA_C], [BASE_TIP, SHA_A]]) {
-    const fixture = setup(t, {
-      pr: { mergeStateStatus: 'BEHIND' }, updatedHead: SHA_B, parents: { [SHA_B]: parents },
-      runs: { [SHA_B]: [{ id: 33, conclusion: 'success' }] },
-    });
-    const result = fixture.run(['7']);
-    assert.equal(result.status, 1, parents.join(' '));
-    assert.match(result.stderr, /is not the update merge of a{40} and main at e{40}/);
-    assert.equal(calls(fixture, 'run', 'watch').length, 0);
-    assert.deepEqual(mergedAt(fixture), []);
-  }
-});
-
 test('--head stops a branch that is behind with UPDATE instead of updating it', (t) => {
   const fixture = setup(t, {
     pr: { mergeStateStatus: 'BEHIND' }, updatedHead: SHA_B, parents: { [SHA_B]: [SHA_A, BASE_TIP] },
@@ -224,13 +217,12 @@ test('--head stops with UPDATE when the base moves while checks run', (t) => {
 });
 
 test('--head with --update merges exactly the update merge of the approved head', (t) => {
-  const fixture = setup(t, {
-    pr: { mergeStateStatus: 'BEHIND' }, updatedHead: SHA_B, parents: { [SHA_B]: [SHA_A, BASE_TIP] },
-    runs: { [SHA_B]: [{ id: 36, conclusion: 'success' }] },
-  });
-  const result = fixture.run(['7', '--head', SHA_A, '--update']);
+  const fixture = behindRepository(t);
+  const result = fixture.run(['7', '--head', fixture.initialHead, '--update'], { cwd: fixture.clone });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(mergedAt(fixture), [SHA_B]);
+  const head = fixture.remoteHead();
+  assert.equal(fixture.remote('rev-parse', head + '^1'), fixture.initialHead);
+  assert.deepEqual(mergedAt(fixture), [head]);
 });
 
 test('a pull request from a fork is refused on every path', (t) => {
@@ -304,6 +296,22 @@ test('--dry-run exits 1 when a run on the head failed', (t) => {
   assert.doesNotMatch(result.stdout, /Would merge/);
 });
 
+test('a skipped or neutral run passes the same way in a dry run and a real run', (t) => {
+  const runs = { [SHA_A]: [{ id: 75, conclusion: 'skipped' }, { id: 76, conclusion: 'neutral' }, { id: 77, conclusion: 'success' }] };
+  const dry = setup(t, { runs });
+  const plan = dry.run(['7', '--dry-run']);
+  assert.equal(plan.status, 0, plan.stderr);
+  assert.match(plan.stdout, /Would merge #7 at a{40} after runs 75 76 77/);
+  const real = setup(t, { runs });
+  const result = real.run(['7']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(mergedAt(real), [SHA_A]);
+  const failed = setup(t, { runs: { [SHA_A]: [{ id: 78, conclusion: 'cancelled' }] } });
+  assert.equal(failed.run(['7', '--dry-run']).status, 1);
+  assert.equal(failed.run(['7']).status, 1);
+  assert.deepEqual(mergedAt(failed), []);
+});
+
 function git(env, cwd, ...args) {
   const result = spawnSync(realGit, args, { cwd, env, encoding: 'utf8' });
   assert.equal(result.status, 0, args.join(' ') + ': ' + result.stderr);
@@ -311,7 +319,7 @@ function git(env, cwd, ...args) {
 }
 
 // Builds a local "GitHub" remote whose feature branch conflicts with main.
-function conflictingRepository(t, { alsoConflict = false, featureAttributes = null, mainAttributes = null } = {}) {
+function conflictingRepository(t, { alsoConflict = false, featureAttributes = null, featureAttributesPath = '.gitattributes', appPath = 'app.txt', mainAttributes = null } = {}) {
   const fixture = setup(t, {});
   const { directory, env } = fixture;
   const bare = join(directory, 'remote/acme/widgets.git');
@@ -320,22 +328,23 @@ function conflictingRepository(t, { alsoConflict = false, featureAttributes = nu
   git(env, directory, 'clone', '--quiet', bare, clone);
   const changelog = (entry) => '# Changelog\n\n' + entry + '## [1.0.0]\n\n- First release.\n';
   writeFileSync(join(clone, 'CHANGELOG.md'), changelog(''));
-  writeFileSync(join(clone, 'app.txt'), 'version one\n');
-  git(env, clone, 'add', 'CHANGELOG.md', 'app.txt');
+  mkdirSync(dirname(join(clone, appPath)), { recursive: true });
+  writeFileSync(join(clone, appPath), 'version one\n');
+  git(env, clone, 'add', 'CHANGELOG.md', appPath);
   git(env, clone, 'commit', '--quiet', '-m', 'Start');
   git(env, clone, 'push', '--quiet', 'origin', 'HEAD:main');
   git(env, clone, 'switch', '--quiet', '-c', 'feature');
   writeFileSync(join(clone, 'CHANGELOG.md'), changelog('## [1.2.0]\n\n- Feature entry.\n\n'));
-  if (alsoConflict) writeFileSync(join(clone, 'app.txt'), 'feature version\n');
+  if (alsoConflict) writeFileSync(join(clone, appPath), 'feature version\n');
   if (featureAttributes) {
-    writeFileSync(join(clone, '.gitattributes'), featureAttributes);
-    git(env, clone, 'add', '.gitattributes');
+    writeFileSync(join(clone, featureAttributesPath), featureAttributes);
+    git(env, clone, 'add', featureAttributesPath);
   }
   git(env, clone, 'commit', '--quiet', '-am', 'Add feature');
   git(env, clone, 'push', '--quiet', 'origin', 'feature');
   git(env, clone, 'switch', '--quiet', 'main');
   writeFileSync(join(clone, 'CHANGELOG.md'), changelog('## [1.1.0]\n\n- Main entry.\n\n'));
-  if (alsoConflict) writeFileSync(join(clone, 'app.txt'), 'main version\n');
+  if (alsoConflict) writeFileSync(join(clone, appPath), 'main version\n');
   if (mainAttributes) {
     writeFileSync(join(clone, '.gitattributes'), mainAttributes);
     git(env, clone, 'add', '.gitattributes');
@@ -361,6 +370,98 @@ function conflictingRepository(t, { alsoConflict = false, featureAttributes = nu
   const remoteHead = () => git(env, directory, '--git-dir', bare, 'rev-parse', 'refs/heads/feature');
   return { ...fixture, bare, clone, initialHead, remoteHead };
 }
+
+// Builds a local "GitHub" remote whose feature branch is behind main, without a conflict.
+function behindRepository(t, state = {}) {
+  const fixture = setup(t, {});
+  const { directory, env } = fixture;
+  const bare = join(directory, 'remote/acme/widgets.git');
+  const clone = join(directory, 'clone');
+  git(env, directory, 'init', '--quiet', '--bare', bare);
+  git(env, directory, 'clone', '--quiet', bare, clone);
+  writeFileSync(join(clone, 'app.txt'), 'version one\n');
+  git(env, clone, 'add', 'app.txt');
+  git(env, clone, 'commit', '--quiet', '-m', 'Start');
+  git(env, clone, 'push', '--quiet', 'origin', 'HEAD:main');
+  git(env, clone, 'switch', '--quiet', '-c', 'feature');
+  writeFileSync(join(clone, 'feature.txt'), 'feature\n');
+  git(env, clone, 'add', 'feature.txt');
+  git(env, clone, 'commit', '--quiet', '-m', 'Add feature');
+  git(env, clone, 'push', '--quiet', 'origin', 'feature');
+  git(env, clone, 'switch', '--quiet', 'main');
+  writeFileSync(join(clone, 'other.txt'), 'main\n');
+  git(env, clone, 'add', 'other.txt');
+  git(env, clone, 'commit', '--quiet', '-m', 'Add main change');
+  git(env, clone, 'push', '--quiet', 'origin', 'main');
+  const initialHead = git(env, clone, 'rev-parse', 'feature');
+  const current = JSON.parse(readFileSync(env.STUB_STATE, 'utf8'));
+  Object.assign(current, { bare, initialHead, runsForPushedHead: [{ id: 91, conclusion: 'success' }] }, state);
+  current.pr.mergeStateStatus = 'BEHIND';
+  writeFileSync(env.STUB_STATE, JSON.stringify(current));
+  const remote = (...args) => git(env, directory, '--git-dir', bare, ...args);
+  return { ...fixture, bare, clone, initialHead, remote, remoteHead: () => remote('rev-parse', 'refs/heads/feature') };
+}
+
+test('a branch that is only behind is updated by GitHub, then merged at its new head', (t) => {
+  const fixture = behindRepository(t);
+  const result = fixture.run(['7'], { cwd: fixture.clone });
+  assert.equal(result.status, 0, result.stderr);
+  const head = fixture.remoteHead();
+  assert.equal(fixture.remote('rev-list', '--parents', '-n', '1', head), [head, fixture.initialHead, fixture.remote('rev-parse', 'main')].join(' '));
+  assert.equal(calls(fixture, 'pr', 'update-branch').length, 1);
+  assert.deepEqual(calls(fixture, 'run', 'watch').map((c) => c[2]), ['91']);
+  assert.deepEqual(mergedAt(fixture), [head]);
+  assert.doesNotMatch(fixture.gitLog(), /push|rebase/);
+});
+
+test('a head after update-branch that is not the update merge itself stops before the merge', (t) => {
+  const fixture = behindRepository(t, { update: 'stacked' });
+  const result = fixture.run(['7'], { cwd: fixture.clone });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /is not the update merge of [0-9a-f]{40} and main at [0-9a-f]{40}/);
+  assert.equal(calls(fixture, 'run', 'watch').length, 0);
+  assert.deepEqual(mergedAt(fixture), []);
+});
+
+test('an update merge whose content is not the plain merge of its parents stops before the merge', (t) => {
+  const fixture = behindRepository(t, { update: 'tampered' });
+  const result = fixture.run(['7'], { cwd: fixture.clone });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /does not hold the plain merge of [0-9a-f]{40} and [0-9a-f]{40}/);
+  assert.equal(calls(fixture, 'run', 'watch').length, 0);
+  assert.deepEqual(mergedAt(fixture), []);
+});
+
+test('an update merge that GitHub did not commit and sign stops before the merge', (t) => {
+  for (const state of [{ committerLogin: 'someone' }, { verified: false }]) {
+    const fixture = behindRepository(t, state);
+    const result = fixture.run(['7'], { cwd: fixture.clone });
+    assert.equal(result.status, 1, JSON.stringify(state));
+    assert.match(result.stderr, /was not committed and signed by GitHub/);
+    assert.equal(calls(fixture, 'run', 'watch').length, 0);
+    assert.deepEqual(mergedAt(fixture), []);
+  }
+});
+
+test('a head pushed while gh pr update-branch reports the branch up to date stops before the merge', (t) => {
+  const fixture = behindRepository(t, { update: 'raced' });
+  const result = fixture.run(['7', '--head', fixture.initialHead, '--update'], { cwd: fixture.clone });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /head moved from [0-9a-f]{40} to [0-9a-f]{40} before GitHub could update it/);
+  assert.equal(calls(fixture, 'run', 'watch').length, 0);
+  assert.deepEqual(mergedAt(fixture), []);
+});
+
+test('an update-branch that finds the branch up to date merges the unchanged head', (t) => {
+  const fixture = behindRepository(t, { update: 'uptodate' });
+  const state = fixture.state();
+  state.runs = { [fixture.initialHead]: [{ id: 92, conclusion: 'success' }] };
+  writeFileSync(fixture.env.STUB_STATE, JSON.stringify(state));
+  const result = fixture.run(['7', '--head', fixture.initialHead, '--update'], { cwd: fixture.clone });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fixture.remoteHead(), fixture.initialHead);
+  assert.deepEqual(mergedAt(fixture), [fixture.initialHead]);
+});
 
 test('a CHANGELOG-only conflict is merged by keeping both sides, signed, pushed and merged', (t) => {
   const fixture = conflictingRepository(t);
@@ -422,6 +523,25 @@ test('a .gitattributes merge driver added by the pull request cannot turn a conf
   assert.equal(fixture.remoteHead(), fixture.initialHead);
   assert.deepEqual(mergedAt(fixture), []);
   assertCleanTemp(fixture);
+});
+
+test('a .gitattributes file under a non-ASCII directory cannot slip past the check', (t) => {
+  const fixture = conflictingRepository(t, {
+    alsoConflict: true, appPath: 'dé/app.txt', featureAttributes: '* merge=union\n', featureAttributesPath: 'dé/.gitattributes',
+  });
+  const result = fixture.run(['7'], { cwd: fixture.clone });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /#7 changes \.gitattributes \(dé\/\.gitattributes\)/);
+  assert.equal(fixture.remoteHead(), fixture.initialHead);
+  assert.deepEqual(mergedAt(fixture), []);
+});
+
+test('a conflict in a non-ASCII path is named as it is', (t) => {
+  const fixture = conflictingRepository(t, { alsoConflict: true, appPath: 'dé/app.txt' });
+  const result = fixture.run(['7'], { cwd: fixture.clone });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /conflicts outside the union files: dé\/app\.txt;/);
+  assert.equal(fixture.remoteHead(), fixture.initialHead);
 });
 
 test('a merge attribute on a path both sides changed stops unless the tool resolves it itself', (t) => {

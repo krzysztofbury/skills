@@ -13,17 +13,20 @@ section for that version becomes the GitHub release notes. See
   installer): squash-merges one pull request of the repository under rules
   that require an up-to-date branch, passing checks and signed commits. It
   runs `gh pr update-branch` for a branch that is only behind and accepts
-  the new head only when its parents are the old head and the base tip. It
-  merges the base in a private worktree when the only conflicts are in union
-  files (default `CHANGELOG.md`, keeping both sides), and stops when the
-  pull request changes `.gitattributes` or a path both sides changed has a
-  merge attribute. It refuses an unsigned merge commit and fork pull
-  requests, waits on every workflow run of the head by run ID, stops if the
-  head moves, and merges with `--match-head-commit` and an explicit
-  `--repo`. It never rebases or force-pushes, and parses gh's stdout only.
-  `--head` merges only the reviewed head and stops with `UPDATE:` when the
-  branch is behind or conflicts, unless `--update` is given; `--dry-run`
-  reports the plan and exits 1 on a failed run.
+  the new head only when GitHub committed and signed it, its parents are
+  the old head and the base tip, and its tree matches
+  `git merge-tree --write-tree` of the two. It merges the base in a private
+  worktree when the only conflicts are in union files (default
+  `CHANGELOG.md`, keeping both sides), and stops when the pull request
+  changes `.gitattributes` or a path both sides changed has a merge
+  attribute (paths read NUL-separated). It refuses an unsigned merge commit
+  and fork pull requests, waits on every workflow run of the head by run ID
+  (success, skipped and neutral pass), stops if the head moves, and merges
+  with `--match-head-commit` and an explicit `--repo`. It never rebases or
+  force-pushes, and parses gh's stdout only. `--head` merges only the
+  reviewed head and stops with `UPDATE:` when the branch is behind or
+  conflicts, unless `--update` is given; `--dry-run` reports the plan and
+  exits 1 on a failed run.
 
 ### Changed
 
@@ -38,8 +41,10 @@ section for that version becomes the GitHub release notes. See
 - `developer`: renames a branch the harness already created instead of
   adding a second one, and updates a branch that is only behind with
   `gh pr update-branch`.
-- `approver`: APPROVE runs `agent-merge <N> --head <SHA>`, without
-  `--update`, when it is installed.
+- `approver`: APPROVE merges before it posts, with
+  `agent-merge <N> --head <SHA>` (without `--update`) when it is installed,
+  and posts the tool's stop line as `UPDATE` or `ESCALATE` when it does not
+  merge.
 
 ## [4.15.0] - 2026-12-07
 
