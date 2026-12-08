@@ -5,6 +5,17 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.16.0] - 2026-12-08
+
+### Added
+
+- Antigravity CLI status line script (`integrations/antigravity/statusline-command.sh`):
+  renders live model, context window percentage, session input/output token counts,
+  estimated or reported cost, workspace directory and git branch, effort, cycle mode,
+  task count, and cached quota bars (`~/.gemini/config/cache/statusline-quotas.json`).
+- Installer `--antigravity` now symlinks `~/.gemini/config/statusline-command.sh` to
+  `integrations/antigravity/statusline-command.sh`.
+
 ## [4.15.0] - 2026-12-07
 
 ### Added

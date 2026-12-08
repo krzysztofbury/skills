@@ -11,7 +11,7 @@ Gemini CLI, and Antigravity.
   hook. See [hooks/README.md](hooks/README.md).
 - `rules/AGENTS.md`: harness-agnostic base rules for coding agents, installed
   as `CLAUDE.md` / `AGENTS.md` for each harness.
-- `integrations/`: the Claude Code status line and the
+- `integrations/`: the Claude Code and Antigravity CLI status lines and the
   [OpenDeck Agents control surface](integrations/opendeck/README.md).
 - `scripts/`: the installer, `agent-scratch`, a disposable scratch-directory
   helper for agents ([docs/AGENT-SCRATCH.md](docs/AGENT-SCRATCH.md)), and
