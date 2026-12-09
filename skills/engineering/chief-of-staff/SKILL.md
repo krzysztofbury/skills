@@ -24,7 +24,8 @@ for anything missing and offer to save it.
 ```
 
 `runner` starts one role run: `agent-run <role> <repo> <issue-or-pr> <model>
-<effort>`. Without a runner, tell the owner the exact command instead.
+<effort>`. Without a runner, tell the owner the exact command instead, and
+make the card move that goes with it once the owner confirms the run started.
 
 ## The board
 
@@ -32,7 +33,7 @@ for anything missing and offer to save it.
 |---|---|---|
 | Backlog | written, not approved | you, from the owner's request |
 | Ready | approved to build | you, only on the owner's go or a `main-red` label |
-| Building | a developer is on it | you, when you start one |
+| Building | a developer is on it | you, once the runner accepts a developer run |
 | Review | pull request open | you, on `STATUS: READY` |
 | Blocked | waits on the owner | you, on any 🙋 line or a blocking first line |
 | Done | merged or closed | you, on `APPROVE` and a merged PR; add `check-shipped` when the owner can try it (section 4) |
@@ -47,13 +48,13 @@ its first line only:
 |---|---|
 | `PLAN: READY` | file each proposed child issue into Backlog with its `Blocked by #N`, keep the parent open as the tracker |
 | `PLAN: BLOCKED` | move to Blocked |
-| `STATUS: READY` | move to Review, start `reviewer` and any specialist review below |
+| `STATUS: READY` | start `reviewer`, then move to Review |
 | `STATUS: BLOCKED` | move to Blocked; when its only blocker is whole `Blocked by #N` lines and it has no 🙋 line, keep it in Building instead (see below) |
-| `VERDICT: PASS` | start `approver` once every review started on this head passed |
-| `VERDICT: CHANGES` | back to Building, restart `developer` on the same branch |
+| `VERDICT: PASS` | start the next review the diff needs that has not started yet, or `approver` once every review the diff needs has passed on this head |
+| `VERDICT: CHANGES` | restart `developer` on the same branch, then back to Building |
 | `APPROVE` | check the PR is merged; move to Done, or to Blocked when the PR only says `Refs #N` |
 | `ESCALATE` | move to Blocked |
-| `UPDATE` | back to Building, start `developer` (light) to bring the branch up to date with `main`; reviews start again on the new head |
+| `UPDATE` | start `developer` (light) to bring the branch up to date with `main`, then back to Building; reviews start again on the new head |
 | `DEPLOY: DONE` | move to Done |
 | `DEPLOY: BLOCKED` | move to Blocked |
 | `Retro:` | nothing; the retro's pull request reaches the owner by itself |
@@ -73,7 +74,7 @@ CoS: Review -> Blocked. Second VERDICT: CHANGES on #57; reviewer and developer d
 Comment only when something changed: a move, a run started, a new role
 first line acted on, or a new `Owner:` answer. A card that stays in its
 column for the reason your last `CoS:` note on it already gives (Blocked
-waiting on the owner, Building with its run still live, Ready waiting for
+waiting on the owner, a run live or restarting, Ready waiting for
 capacity) gets no new comment; a pass with no change is silent. A repeated
 note buries the 🙋 line the owner needs and notifies them for nothing; the
 digest, not the issue, is where a long wait is flagged.
@@ -134,11 +135,13 @@ label is its go: move it to Ready, keep the label, and say so in your
 A Ready card whose `Blocked by #N` issue is still open stays in Ready and is
 not started; it does not move to Blocked, which is only for the owner.
 
-Count live runs with the runner when it supports it
-(`agent-run running <repo>`), so a pass never exceeds `max_parallel`. On each
-pass, for every Ready card whose `Blocked by #N` issues are all
-closed, up to `max_parallel` running at once: move it to Building and start
-`developer`, a `main-red` card before every other. Choose the tier:
+Keep live runs within `max_parallel`, or within the runner's own limit
+when that is lower (a runner may allow one live run per project). Count them
+with the runner when it supports it (`agent-run running <repo>`). Each pass,
+fill free slots in this order: a `main-red` card, then work on cards already
+in Building or Review (a review, `approver`, a `developer` restart), then
+`developer` on Ready cards whose `Blocked by #N` issues are all closed.
+Choose the tier:
 
 | Work | Tier |
 |---|---|
@@ -156,13 +159,23 @@ such a configuration use `light` = Sonnet at `high` effort, `standard` = Opus
 at `medium`, `heavy` = Opus at `high`, and pass the model and effort to the
 runner instead of the tier.
 
-Next to `reviewer`, start `security-auditor` when the diff touches
-authentication, sessions, permissions, payments, secrets or `.env*`, parsing
-of outside input (handlers, uploads, webhooks, URL fetches), manifests or
-lockfiles, `.github/workflows` or actions, Dockerfiles, compose files,
-infrastructure or deploy scripts; start `designer` when it touches UI
-components, pages, templates, styles, theme tokens, user-facing copy or
-static assets. All three use the same `VERDICT:` first line.
+Start every role run first, and make the card move that goes with it only
+after the runner accepts it. A start the runner refuses with its documented
+refusal (the project already has a live run, shown by its own exit code or
+message) is not a failed run: the card stays where it is with no `CoS:`
+note, spends no retry or tier step-up, and the same start is tried again
+next pass. Any other start error is a failed run.
+
+Under a one-run limit reviews go one at a time: `reviewer`, then each
+specialist the diff needs, then `approver` once every review passed on the
+same head. Without that limit, start the specialists next to `reviewer`.
+A diff needs `security-auditor` when it touches authentication, sessions,
+permissions, payments, secrets or `.env*`, parsing of outside input
+(handlers, uploads, webhooks, URL fetches), manifests or lockfiles,
+`.github/workflows` or actions, Dockerfiles, compose files, infrastructure
+or deploy scripts, and `designer` when it touches UI components, pages,
+templates, styles, theme tokens, user-facing copy or static assets. All three
+use the same `VERDICT:` first line.
 
 A failed run is retried once, one tier up: `light` to `standard`,
 `standard` to `heavy`. A card whose developer has received
@@ -179,8 +192,10 @@ has not approved can merge. Move it to Blocked with a 🙋 line instead when a
 dependency is closed without merging. A card already in Blocked only leaves
 on the owner's word.
 
-A card never waits silently. When a card in Building or Review has no live
-run, no open dependency and no first line you can act on, the run ended without a report you can
+A card never waits silently. A run the runner reports as restarting (after
+a provider usage limit, say) counts as live. When a card in Building or
+Review has no live run, no open dependency, no refused start to try again
+and no first line you can act on, the run ended without a report you can
 see: move it to Blocked with a 🙋 line that names the role, the run and what
 is missing, instead of a note that it stays where it is. When an `APPROVE`d
 pull request that only says `Refs #N` is merged, the issue's remaining check
