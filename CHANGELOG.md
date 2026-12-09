@@ -5,6 +5,32 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.23.0] - 2026-12-09
+
+### Added
+
+- `reviewer`: optional tiered, language-agnostic architecture profile
+  (`skills/engineering/reviewer/references/architecture-profile.md`) covering
+  inward dependency direction, thin entrypoints, single composition root,
+  atomic write boundaries, three-layer validation, side-effect isolation,
+  read/write asymmetry, high-gear testing with fakes, and the deletion test,
+  applied only when a repository's `AGENTS.md` or `CLAUDE.md` adopts it.
+
+### Changed
+
+- `architect`: added four architectural blind-spot questions (consistency
+  boundary, read vs. write path, primary intent vs. side effects, and
+  incremental/Strangler Fig migration) and reinforced vertical walking
+  skeletons over horizontal layer slices.
+- `developer`: added pure core vs. I/O separation, three-layer validation,
+  explicit atomic write boundaries, adapter build order, and adherence to
+  adopted architecture profiles.
+- `test-audit`: added high-gear vs. low-gear test placement and "don't mock
+  what you don't own" guidance to `references/test-proof.md`.
+- `chief-of-staff`: added side-effect failure coupling and read-freshness
+  checks to the intake blind-spot pass and noted architectural triggers for
+  dispatching `architect`.
+
 ## [4.22.0] - 2026-12-09
 
 ### Changed

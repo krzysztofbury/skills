@@ -15,7 +15,9 @@ writer reviewing its own work misses the same things twice.
 - Read the linked issue, then the full diff. Judge the change against the
   issue's intent and constraints, not against your own preferred design.
 - Judge correctness by [the review method](references/review-method.md) and
-  Python or SQL tests by the `test-audit` skill's test proof. Look for
+  Python or SQL tests by the `test-audit` skill's test proof. Apply the
+  optional TigerStyle or architecture profiles in `review-method.md` only when
+  the repository's `AGENTS.md` or `CLAUDE.md` adopts them. Look for
   scope creep (files or behavior the issue did not ask for), changed behavior
   without a test, and secrets or personal data in code, fixtures or logs.
 - A new comment that repeats the code or excuses a shortcut (a TODO, "for

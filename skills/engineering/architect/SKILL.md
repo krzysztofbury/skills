@@ -26,7 +26,21 @@ later must see what was decided and why from your comment alone.
 
 Start with a blind spot pass: what the issue does not say that would change
 the plan, such as other callers of the code, data that already exists, and
-the platforms `AGENTS.md` names. Settle each one from the code, or carry it
+the platforms `AGENTS.md` names. When the change touches state, persistence or
+workflows, also settle four architectural questions from the code or flag them
+as assumptions:
+
+- **Consistency boundary:** what is the smallest unit of atomic change, and
+  how should concurrent writes behave?
+- **Read vs. write path:** does this need a write-side domain change, or a
+  direct read query or view that avoids bloating the write model?
+- **Primary intent vs. side effects:** what must fail loudly for the caller
+  (command) vs. fail independently with logging or retries (secondary event)?
+- **Migration path:** when changing legacy code, prefer incremental layering
+  or Strangler Fig (intercepting events or boundaries behind a walking
+  skeleton) over a rewrite.
+
+Settle each one from the code, or carry it
 as an assumption in the decision record; block only on what belongs to the
 owner.
 
@@ -43,8 +57,10 @@ first:
   the parent's goal and nothing more.
 
 A child is small enough when one developer can finish it in one pull request
-with its own check. Prefer vertical slices (each one visible and testable)
-over layers; a slice that only exists to be used later needs a reason.
+with its own check. Prefer vertical slices (each one visible and testable,
+starting with a minimal walking skeleton) over horizontal layers (such as
+separate tickets for repositories, services and endpoints); a slice that only
+exists to be used later needs a reason.
 
 ## PLAN: READY
 

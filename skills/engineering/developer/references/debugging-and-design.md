@@ -43,6 +43,9 @@ metrics, test results or project conventions.
 
 - Validate external input with runtime errors; assertions are for internal
   invariants and may be disabled by the language or runtime.
+- Keep pure business decisions separate from I/O, transport and storage
+  wiring, and keep multi-step writes inside one explicit atomic transaction
+  boundary that rolls back by default on error.
 - Bound retries, queues, resource growth and external work where exhaustion or
   hangs are possible. Long-running services need cancellation and backpressure.
 - Inspect partial failure, cleanup, idempotency and concurrent access where
@@ -56,3 +59,19 @@ metrics, test results or project conventions.
 - Optimize proven hot paths and real I/O cost; caches, limits and pagination
   need invalidation and failure behavior. Follow project tooling for
   formatting, lint, types and naming rather than inventing new limits.
+
+## Architecture profile
+
+Apply the following only when the repository's `AGENTS.md` or `CLAUDE.md`
+adopts an architecture profile (see the `reviewer` skill's
+`references/architecture-profile.md`) or already uses a ports-and-adapters
+layout:
+
+- Place validation in its layer: syntax and bounds at the edge (tolerant of
+  unknown extra fields on external payloads unless forbidden), state
+  preconditions in orchestration, and business invariants in core logic.
+- Accept dependencies at a single composition root rather than constructing
+  clients or sessions inside core or use-case functions.
+- When building a non-trivial external adapter, work in order: narrow port
+  contract, real adapter, in-memory fake for use-case tests, then realistic
+  local double or integration test against the real dependency.

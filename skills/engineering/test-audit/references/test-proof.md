@@ -68,10 +68,17 @@ only proof of transactional behavior. Identify the actual contract first.
 ## Python and SQL proof choices
 
 For Python, prefer focused `pytest` cases at the public function, API, CLI,
-worker, or persistence boundary. Patch external I/O when appropriate, but do
-not patch away the behavior being asserted. For asynchronous code, exercise
-the meaningful cancellation, timeout, and cleanup path rather than only an
-awaited mock.
+worker, or persistence boundary. Prefer faking your own narrow seam over
+mocking third-party client or ORM internals ("don't mock what you don't own"),
+and never patch away the behavior being asserted. When the codebase separates
+a use-case or service layer behind narrow ports (for example, under an adopted
+Tier 1+ architecture profile), keep the bulk of behavior and edge-case tests
+at that use-case seam (high gear) using simple inputs and in-memory fakes so
+internal refactors keep tests green; reserve direct domain tests (low gear)
+for tricky invariants, and keep end-to-end tests thin (roughly one happy path
+and one uniform error path per feature). For asynchronous code, exercise the
+meaningful cancellation, timeout, and cleanup path rather than only an awaited
+mock.
 
 A hand-written fake of an external tool (a Docker or Compose stand-in, a fake
 HTTP service or CLI) encodes your belief about that tool. When you extend it
