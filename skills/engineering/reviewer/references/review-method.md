@@ -45,6 +45,9 @@ metrics, test results or project conventions.
   hangs are possible. Long-running services need cancellation and backpressure.
 - Inspect partial failure, cleanup, idempotency and concurrent access where
   relevant. Make defaults explicit when their drift would change the contract.
+- Keep business logic separate from transport and storage wiring, and keep
+  multi-step writes inside one atomic transaction boundary rather than
+  scattered commits.
 - Error paths preserve context without leaking secrets or personal data.
   Destructive operations stay within the user's authorized scope.
 - For deploy, migration and other state-transition code, walk every mutating
@@ -61,3 +64,10 @@ Apply [the TigerStyle profile](tigerstyle-examples.md) only when the
 repository's agent instructions adopt it. Agree on the applicable subset;
 recursion bans, assertion quotas and function-size limits are not universal
 correctness rules.
+
+## Architecture profile
+
+Apply [the architecture profile](architecture-profile.md) only when the
+repository's agent instructions adopt it, at the tier and exceptions it names.
+Do not impose repository, unit-of-work, event-bus or CQRS layers on a
+repository that has not adopted them.

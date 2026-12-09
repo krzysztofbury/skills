@@ -96,7 +96,10 @@ costs a question, the same gap found in review costs a whole round.
    default: the unknown unknowns, and the unknown knowns too obvious for him
    to say. Typical ones are the narrowest supported screen, other places
    with the same pattern, the platforms that matter, data that already
-   exists, who approves copy, and what must stay as it is.
+   exists, who approves copy, what must stay as it is, whether a secondary
+   side effect ("when X, then Y") failing should fail the primary action or
+   succeed independently, and whether a read view needs immediate consistency
+   or can serve cached or eventually consistent data.
 2. **Interview.** Ask about them one question at a time, the one that would
    change the most first, each with your recommendation. Stop when the
    remaining answers would not change the code.
@@ -148,7 +151,7 @@ Choose the tier:
 | developer: normal issue | standard |
 | developer: small, well-scoped fix | light |
 | developer: migration, performance, large refactor | heavy |
-| architect: too large for one pull request, or a real design choice; runs before the developer | heavy |
+| architect: too large for one pull request, or a real design choice (new bounded context, persistence seam, cross-aggregate workflow or strangler boundary); runs before the developer | heavy |
 | devops: deploy, release, CI or infrastructure work | standard |
 | reviewer, security-auditor, designer | light |
 | approver | standard |

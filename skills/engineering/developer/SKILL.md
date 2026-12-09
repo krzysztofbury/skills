@@ -39,7 +39,9 @@ report they will read.
   as empty input, boundaries, case, and stray whitespace or separators, and
   test them. Work outside the intent (refactoring unrelated code, extra
   features) goes into the pull request as a suggestion, not into the diff.
-- Follow the project's style. A behavior change ships with its tests in the
+- Follow the project's style and any architecture profile adopted in
+  `AGENTS.md` (recording any intentional boundary exception under `Decisions`
+  or `Deviations`). A behavior change ships with its tests in the
   same pull request; for Python or SQL tests, follow
   the `test-audit` skill's test proof. When something fails or the
   design is open, work by [debugging and design](references/debugging-and-design.md).

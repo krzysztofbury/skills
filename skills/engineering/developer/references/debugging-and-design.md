@@ -42,7 +42,17 @@ metrics, test results or project conventions.
 ## Risk-sensitive checks
 
 - Validate external input with runtime errors; assertions are for internal
-  invariants and may be disabled by the language or runtime.
+  invariants and may be disabled by the language or runtime. Place validation
+  in its layer: syntax and bounds at the edge (tolerant of unknown extra
+  fields on external payloads unless forbidden), state preconditions in
+  orchestration, and business invariants in core logic.
+- Keep pure business decisions separate from I/O, transport and storage
+  wiring. Accept dependencies at a composition root rather than constructing
+  clients inside core or use-case functions, and group multi-step writes into
+  one explicit transaction boundary that rolls back by default on error.
+- When building a non-trivial external adapter, work in order: narrow port
+  contract, real adapter, in-memory fake for use-case tests, then realistic
+  local double or integration test against the real dependency.
 - Bound retries, queues, resource growth and external work where exhaustion or
   hangs are possible. Long-running services need cancellation and backpressure.
 - Inspect partial failure, cleanup, idempotency and concurrent access where
