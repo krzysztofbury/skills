@@ -5,6 +5,18 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.22.0] - 2026-12-09
+
+### Changed
+
+- `chief-of-staff` works with a runner that allows one run per project: it
+  starts a run first and moves the card only once the runner accepts it,
+  leaves the card and posts nothing when the runner refuses because a run is
+  live, starts reviews one at a time (`reviewer`, each specialist the diff
+  needs, then `approver`), and treats `max_parallel` as a cap that only
+  lowers the runner's limit. A run the runner restarts after a provider usage
+  limit keeps its card in place. Runners without the limit work as before.
+
 ## [4.21.0] - 2026-12-08
 
 ### Added
