@@ -40,9 +40,10 @@ report they will read.
   test them. Work outside the intent (refactoring unrelated code, extra
   features) goes into the pull request as a suggestion, not into the diff.
 - Follow the project's style and any architecture profile adopted in
-  `AGENTS.md` (recording any intentional boundary exception under `Decisions`
-  or `Deviations`). A behavior change ships with its tests in the
-  same pull request; for Python or SQL tests, follow
+  `AGENTS.md` or `CLAUDE.md` (see the `reviewer` skill's
+  `references/architecture-profile.md`, recording any intentional boundary
+  exception under `Decisions` or `Deviations`). A behavior change ships with
+  its tests in the same pull request; for Python or SQL tests, follow
   the `test-audit` skill's test proof. When something fails or the
   design is open, work by [debugging and design](references/debugging-and-design.md).
 - Let names and structure carry the meaning. A comment you add is a tool

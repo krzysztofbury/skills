@@ -9,12 +9,12 @@ section for that version becomes the GitHub release notes. See
 
 ### Added
 
-- `reviewer`: optional tiered, language-agnostic
-  [architecture profile](skills/engineering/reviewer/references/architecture-profile.md)
-  covering inward dependency direction, thin entrypoints, single composition
-  root, atomic write boundaries, three-layer validation, side-effect isolation,
+- `reviewer`: optional tiered, language-agnostic architecture profile
+  (`skills/engineering/reviewer/references/architecture-profile.md`) covering
+  inward dependency direction, thin entrypoints, single composition root,
+  atomic write boundaries, three-layer validation, side-effect isolation,
   read/write asymmetry, high-gear testing with fakes, and the deletion test,
-  applied only when a repository's `AGENTS.md` adopts it.
+  applied only when a repository's `AGENTS.md` or `CLAUDE.md` adopts it.
 
 ### Changed
 
