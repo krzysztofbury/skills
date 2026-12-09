@@ -10,12 +10,14 @@ section for that version becomes the GitHub release notes. See
 ### Changed
 
 - `chief-of-staff` works with a runner that allows one run per project: it
-  starts a run first and moves the card only once the runner accepts it,
-  leaves the card and posts nothing when the runner refuses because a run is
-  live, starts reviews one at a time (`reviewer`, each specialist the diff
-  needs, then `approver`), and treats `max_parallel` as a cap that only
-  lowers the runner's limit. A run the runner restarts after a provider usage
-  limit keeps its card in place. Runners without the limit work as before.
+  starts every role run first and moves the card only once the runner accepts
+  it; a documented refusal (a live run in the project) leaves the card in
+  place with no note, spends no retry and is tried again next pass; work on
+  cards in Building or Review goes before new Ready cards; reviews go one at
+  a time (`reviewer`, each specialist the diff needs, then `approver`); live
+  runs stay within `max_parallel` or the runner's lower limit; and a run the
+  runner reports as restarting counts as live. Runners without the limit work
+  as before.
 
 ## [4.21.0] - 2026-12-08
 
