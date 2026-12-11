@@ -122,7 +122,7 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
   them by the names this task created, never by a pattern or bulk selector
   such as `git branch --merged` or `docker volume prune`.
 - Leave files in the harness's per-session scratch directory: the harness
-  clears it, so they need no deletion or report, unless a project rule says to
+  owns its lifetime, so they need no deletion or report, unless a project rule says to
   delete what they hold (credentials, raw user data). The deletion and reporting
   rules here cover scratch outside it, worktrees and the other resources above.
 - Record ownership for multi-call scratch; clean it on completion or failure.
