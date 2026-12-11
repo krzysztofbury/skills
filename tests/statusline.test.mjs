@@ -93,12 +93,44 @@ test('an idle identified session cannot replace a newer reading', () => {
   assert.match(render(from('a', {five_hour:{used_percentage:30, resets_at:inOneHour}}), configDir), /^current.*40%/m);
   assert.match(render(from('a', {five_hour:{used_percentage:45, resets_at:inOneHour}}), configDir), /^current.*45%/m);
 });
+test('the same usage in a new window is news', () => {
+  const configDir = newConfigDir();
+  const week = {used_percentage:10, resets_at:inTwoHours};
+  render(from('a', {five_hour:{used_percentage:3, resets_at:inOneHour - 60}, seven_day:week}), configDir);
+  render(from('b', {five_hour:{used_percentage:1, resets_at:inOneHour}, seven_day:week}), configDir);
+  assert.match(render(from('a', {five_hour:{used_percentage:3, resets_at:inOneHour}, seven_day:week}), configDir), /^current.*3%/m);
+});
+test('an idle re-render leaves the store untouched', () => {
+  const configDir = newConfigDir();
+  const store = join(configDir, 'cache', 'statusline-rate-limits.json');
+  const input = from('a', {five_hour:{used_percentage:40, resets_at:inOneHour}});
+  render(input, configDir);
+  const before = statSync(store).ino;
+  render(input, configDir);
+  render(session(undefined), configDir);
+  assert.equal(statSync(store).ino, before);
+});
+test('a store past the argument size limit still renders and shrinks', () => {
+  const configDir = newConfigDir();
+  mkdirSync(join(configDir, 'cache'));
+  const store = join(configDir, 'cache', 'statusline-rate-limits.json');
+  const sessions = {};
+  for (let i = 0; i < 2000; i++) {
+    sessions[`00000000-0000-0000-0000-${String(i).padStart(12, '0')}`] = {until:inTwoHours, last:{seven_day:[10, inTwoHours]}};
+  }
+  writeFileSync(store, JSON.stringify({sessions}));
+  assert.ok(statSync(store).size > 128 * 1024);
+  assert.match(render(from('new', {seven_day:{used_percentage:20, resets_at:inTwoHours}}), configDir), /weekly.*20%/);
+  const kept = Object.keys(JSON.parse(readFileSync(store, 'utf8')).sessions);
+  assert.equal(kept.length, 200);
+  assert.equal(kept.at(-1), 'new');
+});
 test('a session is forgotten once its windows have reset', () => {
   const configDir = newConfigDir();
   mkdirSync(join(configDir, 'cache'));
   const store = join(configDir, 'cache', 'statusline-rate-limits.json');
   const longAgo = Math.floor(Date.now() / 1000) - 60;
-  writeFileSync(store, JSON.stringify({sessions:{old:{until:longAgo, used:{five_hour:10}}}}));
+  writeFileSync(store, JSON.stringify({sessions:{old:{until:longAgo, last:{five_hour:[10, longAgo]}}}}));
   render(from('new', {five_hour:{used_percentage:20, resets_at:inOneHour}}), configDir);
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(store, 'utf8')).sessions), ['new']);
 });

@@ -18,10 +18,13 @@ reset='\033[0m'
 
 store="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/cache/statusline-rate-limits.json"
 stored='{}'
-[[ -r "$store" ]] && stored=$(<"$store")
+source=/dev/null
+[[ -r "$store" ]] && stored=$(<"$store") && source=$store
 
-# Unit separator keeps empty fields in place, unlike tabs under `read`.
-fields=$(jq -r --arg stored "$stored" '
+# Unit separator keeps empty fields in place, unlike tabs under `read`. The
+# store goes in as a file, not an argument, so its size can never hit the
+# kernel's per-argument limit and stop jq before it can prune the store.
+fields=$(jq -r --rawfile stored "$source" '
   def pct: if type == "number" then floor else null end;
   def text: tostring | gsub("[\u0000-\u001f\u007f]"; " ");
   def reset_at:
@@ -36,14 +39,17 @@ fields=$(jq -r --arg stored "$stored" '
       ([ $source[$name]? | quota ] | first) as $window
       | if $window then .[$name] = $window else . end);
   # A session keeps reporting the numbers of its last reply until it replies
-  # again, so a reading is news only when it differs from what that session
-  # reported last time. Within one window the latest news wins, even when it
-  # is lower (a limit reset); a stale reading never does. Without a session
-  # id, usage is assumed to only grow within a window and the higher wins.
+  # again, so a reading is news only when it differs, in usage or window, from
+  # what that session reported last time. Within one window the latest news
+  # wins, even when it is lower (a limit reset); a stale reading never does.
+  # Without a session id, usage is assumed to only grow within a window and
+  # the higher wins. The most recent sessions with news are remembered until
+  # their windows reset.
+  def sessions_kept: 200;
   def rate_limits($saved; $session):
     ($saved | quotas | map_values(select((.resets_at | type) == "number" and .resets_at > now))) as $kept
     | (($saved.sessions? | objects) // {}) as $sessions
-    | (if $session then ($sessions[$session].used? | objects) // null else null end) as $before
+    | (if $session then ($sessions[$session].last? | objects) // null else null end) as $before
     | quotas as $live
     | (reduce windows as $name ({};
         $live[$name] as $new | $kept[$name] as $old
@@ -51,19 +57,20 @@ fields=$(jq -r --arg stored "$stored" '
            elif $old == null then $new
            elif $new.resets_at != $old.resets_at then [$old, $new] | max_by(.resets_at)
            elif $session == null then [$old, $new] | max_by(.used_percentage)
-           elif $before != null and $before[$name] == $new.used_percentage then $old
+           elif $before != null and $before[$name] == [$new.used_percentage, $new.resets_at] then $old
            else $new end) as $window
         | if $window then .[$name] = $window else . end)) as $limits
+    | ($live | map_values([.used_percentage, .resets_at])) as $last
     | ($sessions
-       | if $session and ($live | length) > 0
-         then .[$session] = {
-           until: ([$live[] | .resets_at | numbers] | max // 0),
-           used: ($live | map_values(.used_percentage)) }
+       | if $session and ($live | length) > 0 and $before != $last
+         then del(.[$session]) + {($session): {
+           until: ([$live[] | .resets_at | numbers] | max // 0), $last }}
          else . end
-       | map_values(select((.until? | type) == "number" and .until > now))) as $seen
+       | map_values(select((.until? | type) == "number" and .until > now))
+       | to_entries | .[-sessions_kept:] | from_entries) as $seen
     | $limits + (if ($seen | length) > 0 then {sessions: $seen} else {} end);
   if type != "object" then error("not an object") else . end
-  | (.session_id | if type == "string" and test("^[A-Za-z0-9_-]{1,128}$") then . else null end) as $session
+  | (.session_id | if type == "string" and test("^[A-Za-z0-9_-]{1,128}\\z") then . else null end) as $session
   | (.rate_limits | rate_limits(try ($stored | fromjson | objects) catch {} // {}; $session)) as $limits
   | [ (.model.display_name // "Claude" | text),
       (.workspace.current_dir // .cwd // "" | text),

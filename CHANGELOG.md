@@ -11,9 +11,11 @@ section for that version becomes the GitHub release notes. See
 
 - Claude status line: a quota that drops within the same window (for example
   after a limit reset) now replaces the cached higher reading instead of
-  staying until the window ends. The shared store remembers each session's
-  last reading, so only a changed reading counts as news and an idle session
-  still cannot roll the numbers back.
+  staying until the window ends. The shared store remembers the last reading
+  of the 200 most recent sessions, so only a changed reading counts as news
+  and an idle session still cannot roll the numbers back. The store is read
+  as a file instead of a jq argument, so a large store can no longer blank
+  the status line.
 
 ## [4.24.0] - 2026-12-11
 
