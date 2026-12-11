@@ -5,6 +5,15 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.23.1] - 2026-12-11
+
+### Changed
+
+- Base rules: scratch goes inside the harness's per-session scratch directory
+  when it has one, where the guard hooks recognise it, and files there are
+  left for the harness to clear instead of being deleted and reported one by
+  one.
+
 ## [4.23.0] - 2026-12-09
 
 ### Added
