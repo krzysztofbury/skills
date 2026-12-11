@@ -105,6 +105,7 @@ test('an idle re-render leaves the store untouched', () => {
   const store = join(configDir, 'cache', 'statusline-rate-limits.json');
   const input = from('a', {five_hour:{used_percentage:40, resets_at:inOneHour}});
   render(input, configDir);
+  render(from('b', {five_hour:{used_percentage:40, resets_at:inOneHour}}), configDir);
   const before = statSync(store).ino;
   render(input, configDir);
   render(session(undefined), configDir);
@@ -121,9 +122,14 @@ test('a store past the argument size limit still renders and shrinks', () => {
   writeFileSync(store, JSON.stringify({sessions}));
   assert.ok(statSync(store).size > 128 * 1024);
   assert.match(render(from('new', {seven_day:{used_percentage:20, resets_at:inTwoHours}}), configDir), /weekly.*20%/);
-  const kept = Object.keys(JSON.parse(readFileSync(store, 'utf8')).sessions);
+  let kept = Object.keys(JSON.parse(readFileSync(store, 'utf8')).sessions);
   assert.equal(kept.length, 200);
   assert.equal(kept.at(-1), 'new');
+  const oldest = kept[0];
+  render(from(oldest, {seven_day:{used_percentage:21, resets_at:inTwoHours}}), configDir);
+  kept = Object.keys(JSON.parse(readFileSync(store, 'utf8')).sessions);
+  assert.equal(kept.length, 200);
+  assert.deepEqual(kept.slice(-2), ['new', oldest]);
 });
 test('a session is forgotten once its windows have reset', () => {
   const configDir = newConfigDir();
