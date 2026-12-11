@@ -102,7 +102,10 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
 ## Scratch Space & Cleanup
 
 - Create disposable artifacts in a unique `mktemp -d` directory under a
-  harness-approved location. Never reuse a shared task directory.
+  harness-approved location, inside the harness's per-session scratch
+  directory when it has one (Claude Code's session scratchpad), where the guard
+  hooks recognise it; tell subagents the same. Never reuse a shared task
+  directory.
 - Use a lifecycle helper or cleanup traps, including termination signals;
   stop task processes before deleting their files. Keep child temporary files
   inside the owned directory. Traps cannot cover SIGKILL or machine crashes.
@@ -118,6 +121,10 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
 - The same holds for branches, tags, images, containers and volumes: delete
   them by the names this task created, never by a pattern or bulk selector
   such as `git branch --merged` or `docker volume prune`.
+- Leave files in the harness's per-session scratch directory: the harness
+  owns its lifetime, so they need no deletion or report, unless a project rule says to
+  delete what they hold (credentials, raw user data). The deletion and reporting
+  rules here cover scratch outside it, worktrees and the other resources above.
 - Record ownership for multi-call scratch; clean it on completion or failure.
   Retain only useful deliverables. Report leftover paths, sizes, reasons and
   cleanup failures; never delete another task's files or escalate to hide them.

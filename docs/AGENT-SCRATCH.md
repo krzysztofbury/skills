@@ -67,6 +67,8 @@ their own retention decision; the wrapper never deletes them automatically.
   background processes or move descendants into separate process groups.
 - For multi-call scratch, record the allocated path, owning task, and retention
   reason. Clean it explicitly when done and report any leftovers and their size.
+  Files in a harness's per-session scratch directory are the exception: the
+  harness owns their lifetime (see `rules/AGENTS.md`).
 - Git worktrees and source changes belong outside disposable scratch.
   Use Git's worktree lifecycle and check changes before removing a worktree.
 - A command ignoring termination can delay cleanup. The wrapper does not
