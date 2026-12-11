@@ -1,7 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,6 +76,31 @@ test('an idle session cannot lower the current window', () => {
   const idle = render(session({five_hour:{used_percentage:30, resets_at:inOneHour}}), configDir);
   assert.match(idle, /^current.*40%/m);
   assert.match(render(session(undefined), configDir), /^current.*40%/m);
+});
+const from = (session_id, rate_limits) => JSON.stringify({model:{display_name:'Opus'}, session_id, rate_limits});
+test('a lower reading reported later in the same window replaces the cached one', () => {
+  const configDir = newConfigDir();
+  render(from('a', {seven_day:{used_percentage:90, resets_at:inTwoHours}}), configDir);
+  render(from('b', {seven_day:{used_percentage:90, resets_at:inTwoHours}}), configDir);
+  assert.match(render(from('a', {seven_day:{used_percentage:13, resets_at:inTwoHours}}), configDir), /weekly.*13%/);
+  assert.match(render(from('b', {seven_day:{used_percentage:90, resets_at:inTwoHours}}), configDir), /weekly.*13%/);
+  assert.match(render(session(undefined), configDir), /weekly.*13%/);
+});
+test('an idle identified session cannot replace a newer reading', () => {
+  const configDir = newConfigDir();
+  render(from('a', {five_hour:{used_percentage:30, resets_at:inOneHour}}), configDir);
+  render(from('b', {five_hour:{used_percentage:40, resets_at:inOneHour}}), configDir);
+  assert.match(render(from('a', {five_hour:{used_percentage:30, resets_at:inOneHour}}), configDir), /^current.*40%/m);
+  assert.match(render(from('a', {five_hour:{used_percentage:45, resets_at:inOneHour}}), configDir), /^current.*45%/m);
+});
+test('a session is forgotten once its windows have reset', () => {
+  const configDir = newConfigDir();
+  mkdirSync(join(configDir, 'cache'));
+  const store = join(configDir, 'cache', 'statusline-rate-limits.json');
+  const longAgo = Math.floor(Date.now() / 1000) - 60;
+  writeFileSync(store, JSON.stringify({sessions:{old:{until:longAgo, used:{five_hour:10}}}}));
+  render(from('new', {five_hour:{used_percentage:20, resets_at:inOneHour}}), configDir);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(store, 'utf8')).sessions), ['new']);
 });
 test('a new window replaces a fuller previous one', () => {
   const configDir = newConfigDir();
