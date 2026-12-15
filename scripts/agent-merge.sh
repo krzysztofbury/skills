@@ -46,8 +46,8 @@ agent-merge sets it, so text the agent reads cannot choose the repository.
 
 AGENT_MERGE_POLL_SECONDS (default 10) and
 AGENT_MERGE_WAIT_SECONDS (default 600) bound the waits for GitHub to settle
-the merge state, head and runs. AGENT_MERGE_WATCH_SECONDS (default 30) is
-how often gh run watch refreshes a run; gh's own default of 3 seconds costs
+the merge state, head and runs. AGENT_MERGE_WATCH_SECONDS (a positive whole
+number of seconds, default 30) is how often gh run watch refreshes a run; gh's own default of 3 seconds costs
 about 2,400 REST calls an hour per run, half the account's hourly quota.
 EOF
 }
