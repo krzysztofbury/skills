@@ -79,6 +79,24 @@ report they will read.
 - Do not edit CI workflows, rulesets, infrastructure or deploy scripts unless
   the issue says so; that work needs the owner's go.
 
+## Before you hand over
+
+Check your work the way the reviewer will, so review finds nothing you
+could have found:
+
+- Run the change for real once, outside the tests: the command, the hook
+  fed a real payload, the page in a browser. Then try to break it with
+  the inputs a reviewer would pick (each boundary in your code, the
+  empty, the duplicate, the hostile), and add a test for every one that
+  bites.
+- Read your final diff as the `reviewer` would, and as the
+  `security-auditor` would when the change touches what that skill
+  covers; fix every finding before you hand over.
+- Make the pull request match the final code: its text, `Decisions`, the
+  `CHANGELOG.md` entry and version bump the project's release rules ask
+  for, and every docstring or doc the change touched. Run the project's
+  linters, and grep written text for characters the rules forbid.
+
 ## Definition of done
 
 All of these, or the work is not done:

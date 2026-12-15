@@ -183,7 +183,9 @@ use the same `VERDICT:` first line.
 A failed run is retried once, one tier up: `light` to `standard`,
 `standard` to `heavy`. A card whose developer has received
 `VERDICT: CHANGES` twice goes to Blocked with a 🙋 line instead of a third
-round.
+round. Count the CHANGES verdicts of every review role on the pull request
+together (reviewer, security-auditor, designer), and keep counting when you
+coordinate in an attended session yourself.
 
 A card that waits only for another issue or pull request to merge is not
 waiting on the owner, so it does not go to Blocked: the owner's go still

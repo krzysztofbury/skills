@@ -16,7 +16,8 @@ that require an up-to-date branch, passing checks and signed commits:
      "UPDATE:"; the developer merges the base in and resolves the conflict
      by hand. It never merges, commits, rebases or pushes locally.
   3. Waits for every workflow run on the head: 'gh run watch ID --exit-status
-     --interval 30'.
+     --interval 30'. A repository with no workflow, whose pull request adds
+     none, has no CI to wait for: it goes on to the merge without a run.
   4. Stops if the head moved while it waited.
   5. Merges: 'gh pr merge PR --squash --match-head-commit SHA --delete-branch',
      then reads the pull request back and reports it merged only when
@@ -237,6 +238,19 @@ passing() {
   [[ "$1" == success || "$1" == skipped || "$1" == neutral ]]
 }
 
+# Why: a repository without CI never gets a run, and waiting for one stopped
+# every merge there; a pull request that adds a workflow still waits for it.
+without_ci() {
+  local count added
+  count=$(gh_read api ${api_args[@]+"${api_args[@]}"} "repos/$slug/actions/workflows" --jq '.total_count') \
+    || stop "cannot list the workflows of $slug"
+  [[ "$count" =~ ^[0-9]+$ ]] || stop "gh returned no workflow count for $slug: $count"
+  (( count == 0 )) || return 1
+  added=$(gh_read api ${api_args[@]+"${api_args[@]}"} --paginate "repos/$slug/pulls/$pr/files" \
+    --jq '.[].filename | select(startswith(".github/workflows/"))') || stop "cannot list the files of #$pr"
+  [[ -z "$added" ]]
+}
+
 watch_runs() {
   local sha=$1 try=1 id run_status conclusion outcome lines fresh failed=() pending=()
   runs=()
@@ -259,6 +273,10 @@ watch_runs() {
     done <<<"$lines"
     if [[ ${#fresh[@]} -eq 0 ]]; then
       [[ ${#runs[@]} -eq 0 ]] || break
+      if (( try == 1 )) && without_ci; then
+        say "$slug has no workflow, so there is no CI run to wait for"
+        break
+      fi
       (( try < attempts )) || stop "no workflow run appeared for $sha"
       sleep "$poll"
       try=$((try + 1))
@@ -295,7 +313,7 @@ for round in 1 2 3; do
   watch_runs "$sha"
   if (( dry_run )); then
     printf 'Would merge #%s at %s after runs %s: gh pr merge %s --squash --match-head-commit %s --delete-branch\n' \
-      "$pr" "$sha" "${runs[*]}" "$pr" "$sha"
+      "$pr" "$sha" "${runs[*]:-none}" "$pr" "$sha"
     [[ -z "${running[*]}" ]] || printf 'Still running: %s\n' "${running[*]}"
     exit 0
   fi
@@ -318,7 +336,7 @@ for round in 1 2 3; do
   [[ "$pr_state" == MERGED ]] || stop "gh pr merge refused #$pr at $sha; it is $pr_state"
   [[ "$merged_head" == "$sha" ]] || stop "#$pr merged at $merged_head, not at $sha, the head the checks ran on; not reported as merged"
   (( ! merge_failed )) || say "gh pr merge exited non-zero, but #$pr is MERGED; check its branch"
-  printf 'Merged: %s\nHead: %s\nRuns: %s\nMerge commit: %s\n' "$pr_url" "$sha" "${runs[*]}" "${merge_commit:-unknown}"
+  printf 'Merged: %s\nHead: %s\nRuns: %s\nMerge commit: %s\n' "$pr_url" "$sha" "${runs[*]:-none}" "${merge_commit:-unknown}"
   exit 0
 done
 stop "$base_ref kept moving; #$pr is still not up to date after 3 rounds"

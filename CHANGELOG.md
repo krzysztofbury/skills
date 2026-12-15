@@ -5,6 +5,23 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.27.0] - 2026-12-15
+
+### Changed
+
+- `agent-merge` merges a pull request in a repository without workflows at
+  once instead of stopping with "no workflow run appeared"; a pull request
+  that adds a workflow still waits for its run.
+- Base rules: a merge or push runs as one plain command with the head SHA
+  pasted in, since a harness safety check refuses a chained merge.
+- `developer` checks its work before handing over: runs the change for
+  real, tries to break it, reads its diff as the reviewer would, and makes
+  the pull request match the final code.
+- `reviewer` and `designer` list nits apart; a nit alone never makes a
+  verdict CHANGES.
+- `chief-of-staff` counts CHANGES verdicts of every review role together
+  toward the two-round limit, attended sessions included.
+
 ## [4.26.0] - 2026-12-15
 
 ### Changed
