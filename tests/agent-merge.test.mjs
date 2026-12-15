@@ -169,6 +169,7 @@ test('an up-to-date pull request merges at the head it waited on', (t) => {
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(calls(fixture, 'run', 'watch').map((c) => c[2]), ['11', '12']);
   assert.ok(calls(fixture, 'run', 'watch').every((c) => c.includes('--exit-status')));
+  assert.ok(calls(fixture, 'run', 'watch').every((c) => c.join(' ').includes('--interval 30')), 'not gh\'s 3 s default');
   assert.deepEqual(mergedAt(fixture), [SHA_A]);
   assert.ok(calls(fixture, 'pr', 'merge')[0].includes('--squash') && calls(fixture, 'pr', 'merge')[0].includes('--delete-branch'));
   assert.equal(calls(fixture, 'pr', 'checks').length, 0);
