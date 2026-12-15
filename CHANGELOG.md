@@ -11,7 +11,9 @@ section for that version becomes the GitHub release notes. See
 
 - `agent-merge` reads `.agents/merge-allowlist` from the base branch and
   refuses a merge when any path the head changes, the old path of a rename
-  included, is not on it. A repository without CI or rulesets can let agents
+  included, is not on it. It reads the list and the diff at the base tip
+  commit, checks the file count against the pull request's, and stops when
+  the base changes while it runs. A repository without CI or rulesets can let agents
   merge documentation themselves while every other path stays the owner's.
   Without the file nothing changes.
 - `approver`: in a repository with that file, merge only through

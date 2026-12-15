@@ -39,7 +39,7 @@ const fields = (option('--json') ?? '').split(',');
 const row = (object) => fields.map((field) => String(object[field] ?? '')).join('\t') + '\n';
 let status = 0;
 if (group === 'pr' && command === 'view') {
-  process.stdout.write(row({ ...pr, mergeCommit: state.mergeCommit ?? '' }));
+  process.stdout.write(row({ changedFiles: (state.compareFiles ?? []).length, ...pr, mergeCommit: state.mergeCommit ?? '' }));
 } else if (group === 'pr' && command === 'update-branch' && !state.bare) {
   pr.headRefOid = state.updatedHead;
   pr.mergeStateStatus = 'CLEAN';
@@ -95,6 +95,7 @@ if (group === 'pr' && command === 'view') {
     status = 64;
   }
 } else if (group === 'run' && command === 'list') {
+  if (state.retargetTo) pr.baseRefName = state.retargetTo;
   const sha = option('--commit');
   const runs = state.runs[sha] ?? (state.runsForPushedHead && sha === pr.headRefOid && sha !== state.initialHead ? state.runsForPushedHead : []);
   process.stdout.write(runs.map((run) => row({ databaseId: run.id, status: run.status ?? 'completed', conclusion: run.status ? '' : run.conclusion })).join(''));
@@ -108,6 +109,7 @@ if (group === 'pr' && command === 'view') {
   if (state.dirtyAfterWatch) pr.mergeStateStatus = 'DIRTY';
   status = run && run.conclusion === 'success' ? 0 : 1;
 } else if (group === 'pr' && command === 'merge') {
+  if (state.retargetOnMerge) pr.baseRefName = state.retargetOnMerge;
   if (option('--match-head-commit') !== pr.headRefOid) {
     process.stderr.write('Head branch was modified. Review and try the merge again.\n');
     status = 1;
@@ -329,9 +331,10 @@ test('a pull request whose every path is on the base branch allowlist merges', (
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(mergedAt(fixture), [SHA_A]);
   const [read] = apiCalls(fixture, 'repos/acme/widgets/contents/');
-  assert.ok(read.includes('repos/acme/widgets/contents/.agents/merge-allowlist?ref=main'), 'read from the base branch: ' + read.join(' '));
+  assert.ok(read.includes('repos/acme/widgets/contents/.agents/merge-allowlist?ref=' + BASE_TIP), 'read at the base tip: ' + read.join(' '));
+  assert.ok(apiCalls(fixture, 'repos/acme/widgets/git/ref/heads/main').length > 0, 'the base tip comes from the branch ref');
   const [compare] = apiCalls(fixture, 'repos/acme/widgets/compare/');
-  assert.ok(compare.includes('repos/acme/widgets/compare/main...' + SHA_A), 'bound to the merged head: ' + compare.join(' '));
+  assert.ok(compare.includes('repos/acme/widgets/compare/' + BASE_TIP + '...' + SHA_A), 'bound to the base tip and the merged head: ' + compare.join(' '));
 });
 
 test('one path outside the allowlist stops the merge and names the path', (t) => {
@@ -358,12 +361,40 @@ test('a rename out of a protected path into an allowed one stops the merge', (t)
 });
 
 test('a compare too large to list in full, or without its file list, stops the merge', (t) => {
-  for (const state of [{ compareCount: 300 }, { compareCount: 3 }, { compareWithoutFiles: true }]) {
+  for (const state of [{ compareCount: 300 }, { compareCount: 3 }, { compareWithoutFiles: true }, { pr: { changedFiles: 2 } }]) {
     const fixture = setup(t, { workflows: 0, allowlist: ALLOWLIST, compareFiles: [{ filename: 'docs/a.md' }], ...state });
     const result = fixture.run(['7', '--head', SHA_A]);
     assert.equal(result.status, 1, JSON.stringify(state));
     assert.deepEqual(mergedAt(fixture), [], JSON.stringify(state));
   }
+});
+
+test('a pull request retargeted to another base while checks run is not merged', (t) => {
+  for (const state of [{ workflows: 0 }, { runs: { [SHA_A]: [{ id: 91, conclusion: 'success' }] } }]) {
+    const fixture = setup(t, { pr: { baseRefName: 'scratch' }, retargetTo: 'main', compareFiles: [{ filename: '.claude/settings.json' }], ...state });
+    const result = fixture.run(['7', '--head', SHA_A]);
+    assert.equal(result.status, 1, JSON.stringify(state) + result.stderr);
+    assert.match(result.stderr, /#7 base changed from scratch to main/);
+    assert.deepEqual(mergedAt(fixture), [], JSON.stringify(state));
+  }
+});
+
+test('a merge that lands on another base than the checked one is reported, not called merged', (t) => {
+  const fixture = setup(t, { workflows: 0, retargetOnMerge: 'release', compareFiles: [{ filename: 'docs/a.md' }], allowlist: ALLOWLIST });
+  const result = fixture.run(['7', '--head', SHA_A]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /merged into release, not main/);
+  assert.doesNotMatch(result.stdout, /Merged:/);
+});
+
+test('a protected path past the first 30 files still stops the merge', (t) => {
+  const compareFiles = Array.from({ length: 40 }, (_, i) => ({ filename: 'docs/f' + String(i).padStart(2, '0') + '.md' }));
+  compareFiles[35] = { filename: 'scripts/setup.sh' };
+  const fixture = setup(t, { workflows: 0, allowlist: ALLOWLIST, compareFiles });
+  const result = fixture.run(['7', '--head', SHA_A]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /outside \.agents\/merge-allowlist: scripts\/setup\.sh\n/);
+  assert.deepEqual(mergedAt(fixture), []);
 });
 
 test('an allowlist that cannot be read, or holds a pattern it cannot match safely, stops the merge', (t) => {
