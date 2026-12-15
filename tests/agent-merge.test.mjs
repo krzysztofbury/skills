@@ -39,7 +39,7 @@ const fields = (option('--json') ?? '').split(',');
 const row = (object) => fields.map((field) => String(object[field] ?? '')).join('\t') + '\n';
 let status = 0;
 if (group === 'pr' && command === 'view') {
-  process.stdout.write(row({ ...pr, mergeCommit: state.mergeCommit ?? '' }));
+  process.stdout.write(row({ changedFiles: (state.compareFiles ?? []).length, ...pr, mergeCommit: state.mergeCommit ?? '' }));
 } else if (group === 'pr' && command === 'update-branch' && !state.bare) {
   pr.headRefOid = state.updatedHead;
   pr.mergeStateStatus = 'CLEAN';
@@ -69,12 +69,33 @@ if (group === 'pr' && command === 'view') {
     process.stdout.write(String(state.workflows ?? 1) + '\n');
   } else if (path === 'repos/acme/widgets/pulls/7/files') {
     process.stdout.write((state.prFiles ?? ['README.md']).filter((f) => f.startsWith('.github/workflows/')).map((f) => f + '\n').join(''));
+  } else if (path.startsWith('repos/acme/widgets/contents/.agents/merge-allowlist')) {
+    if (state.allowlist === undefined) {
+      process.stderr.write('gh: Not Found (HTTP 404)\n');
+      status = 1;
+    } else if (state.allowlistError) {
+      process.stderr.write('gh: Server Error (HTTP 502)\n');
+      status = 1;
+    } else {
+      process.stdout.write(state.allowlist);
+    }
+  } else if ((match = path.match(/^repos\/acme\/widgets\/compare\/(.+)\.\.\.([0-9a-f]{40})$/))) {
+    // Prints what agent-merge's --jq makes of the compare: the file count, then status, path and old path per file.
+    const files = state.compareFiles ?? [];
+    if (state.compareWithoutFiles) {
+      process.stderr.write('gh: jq: error: the compare lists no files\n');
+      status = 5;
+    } else {
+      process.stdout.write(String(state.compareCount ?? files.length) + '\n'
+        + files.map((f) => [f.status ?? 'modified', f.filename, f.previous_filename ?? ''].join('\t') + '\n').join(''));
+    }
   } else if ((match = path.match(/^repos\/acme\/widgets\/git\/ref\/heads\/(.+)$/))) {
     process.stdout.write((state.bare ? realGit('rev-parse', 'refs/heads/' + match[1]) : state.baseTip) + '\n');
   } else {
     status = 64;
   }
 } else if (group === 'run' && command === 'list') {
+  if (state.retargetTo) pr.baseRefName = state.retargetTo;
   const sha = option('--commit');
   const runs = state.runs[sha] ?? (state.runsForPushedHead && sha === pr.headRefOid && sha !== state.initialHead ? state.runsForPushedHead : []);
   process.stdout.write(runs.map((run) => row({ databaseId: run.id, status: run.status ?? 'completed', conclusion: run.status ? '' : run.conclusion })).join(''));
@@ -88,6 +109,7 @@ if (group === 'pr' && command === 'view') {
   if (state.dirtyAfterWatch) pr.mergeStateStatus = 'DIRTY';
   status = run && run.conclusion === 'success' ? 0 : 1;
 } else if (group === 'pr' && command === 'merge') {
+  if (state.retargetOnMerge) pr.baseRefName = state.retargetOnMerge;
   if (option('--match-head-commit') !== pr.headRefOid) {
     process.stderr.write('Head branch was modified. Review and try the merge again.\n');
     status = 1;
@@ -191,7 +213,10 @@ test('every gh call after the first read names the repository, so gh leaves the 
   const [first, ...rest] = fixture.state().calls;
   assert.equal(first.includes('--repo'), false);
   assert.ok(rest.length > 0);
-  for (const call of rest) assert.equal(call[call.indexOf('--repo') + 1], 'acme/widgets', call.join(' '));
+  for (const call of rest) {
+    if (call[0] === 'api') assert.ok(call.some((a) => a.startsWith('repos/acme/widgets/')), call.join(' '));
+    else assert.equal(call[call.indexOf('--repo') + 1], 'acme/widgets', call.join(' '));
+  }
 });
 
 test('gh hint noise on stderr does not reach the parsed head or run IDs', (t) => {
@@ -282,6 +307,103 @@ test('a repository with a workflow but no run on the head stops instead of mergi
   assert.equal(result.status, 1);
   assert.match(result.stderr, /no workflow run appeared for a{40}/);
   assert.deepEqual(mergedAt(fixture), []);
+});
+
+const apiCalls = (fixture, prefix) => fixture.state().calls.filter((c) => c[0] === 'api' && c.some((a) => a.startsWith(prefix)));
+const ALLOWLIST = '# self-merge allowlist\n\ndocs/\nREADME.md\r\n.agents/retro.jsonl\n';
+
+test('without a merge allowlist on the base branch, any path merges as before', (t) => {
+  const fixture = setup(t, { workflows: 0, compareFiles: [{ filename: 'scripts/x.sh' }] });
+  const result = fixture.run(['7', '--head', SHA_A]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(mergedAt(fixture), [SHA_A]);
+  assert.equal(apiCalls(fixture, 'repos/acme/widgets/compare/').length, 0);
+  assert.doesNotMatch(result.stderr, /404|allowlist/);
+});
+
+test('a pull request whose every path is on the base branch allowlist merges', (t) => {
+  const fixture = setup(t, {
+    workflows: 0, allowlist: ALLOWLIST,
+    compareFiles: [{ filename: 'docs/a/b.md' }, { filename: 'README.md' }, { status: 'removed', filename: 'docs/old.md' },
+      { status: 'renamed', filename: 'docs/new.md', previous_filename: 'docs/was.md' }, { filename: '.agents/retro.jsonl' }],
+  });
+  const result = fixture.run(['7', '--head', SHA_A]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(mergedAt(fixture), [SHA_A]);
+  const [read] = apiCalls(fixture, 'repos/acme/widgets/contents/');
+  assert.ok(read.includes('repos/acme/widgets/contents/.agents/merge-allowlist?ref=' + BASE_TIP), 'read at the base tip: ' + read.join(' '));
+  assert.ok(apiCalls(fixture, 'repos/acme/widgets/git/ref/heads/main').length > 0, 'the base tip comes from the branch ref');
+  const [compare] = apiCalls(fixture, 'repos/acme/widgets/compare/');
+  assert.ok(compare.includes('repos/acme/widgets/compare/' + BASE_TIP + '...' + SHA_A), 'bound to the base tip and the merged head: ' + compare.join(' '));
+});
+
+test('one path outside the allowlist stops the merge and names the path', (t) => {
+  for (const filename of ['scripts/x.sh', 'docs', 'docsx/a.md', 'sub/README.md', '.agents/retro.jsonl.bak']) {
+    const fixture = setup(t, { workflows: 0, allowlist: ALLOWLIST, compareFiles: [{ filename: 'docs/a.md' }, { filename }] });
+    for (const args of [['7', '--head', SHA_A], ['7', '--head', SHA_A, '--dry-run']]) {
+      const result = fixture.run(args);
+      assert.equal(result.status, 1, filename + ' ' + args.join(' '));
+      assert.match(result.stderr, new RegExp('outside .agents/merge-allowlist: ' + filename.replace(/\./g, '\\.') + '\\n'));
+    }
+    assert.deepEqual(mergedAt(fixture), [], filename);
+  }
+});
+
+test('a rename out of a protected path into an allowed one stops the merge', (t) => {
+  const fixture = setup(t, {
+    workflows: 0, allowlist: ALLOWLIST,
+    compareFiles: [{ status: 'renamed', filename: 'docs/rules.md', previous_filename: 'rules/AGENTS.md' }],
+  });
+  const result = fixture.run(['7', '--head', SHA_A]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /outside \.agents\/merge-allowlist: rules\/AGENTS\.md\n/);
+  assert.deepEqual(mergedAt(fixture), []);
+});
+
+test('a compare too large to list in full, or without its file list, stops the merge', (t) => {
+  for (const state of [{ compareCount: 300 }, { compareCount: 3 }, { compareWithoutFiles: true }, { pr: { changedFiles: 2 } }]) {
+    const fixture = setup(t, { workflows: 0, allowlist: ALLOWLIST, compareFiles: [{ filename: 'docs/a.md' }], ...state });
+    const result = fixture.run(['7', '--head', SHA_A]);
+    assert.equal(result.status, 1, JSON.stringify(state));
+    assert.deepEqual(mergedAt(fixture), [], JSON.stringify(state));
+  }
+});
+
+test('a pull request retargeted to another base while checks run is not merged', (t) => {
+  for (const state of [{ workflows: 0 }, { runs: { [SHA_A]: [{ id: 91, conclusion: 'success' }] } }]) {
+    const fixture = setup(t, { pr: { baseRefName: 'scratch' }, retargetTo: 'main', compareFiles: [{ filename: '.claude/settings.json' }], ...state });
+    const result = fixture.run(['7', '--head', SHA_A]);
+    assert.equal(result.status, 1, JSON.stringify(state) + result.stderr);
+    assert.match(result.stderr, /#7 base changed from scratch to main/);
+    assert.deepEqual(mergedAt(fixture), [], JSON.stringify(state));
+  }
+});
+
+test('a merge that lands on another base than the checked one is reported, not called merged', (t) => {
+  const fixture = setup(t, { workflows: 0, retargetOnMerge: 'release', compareFiles: [{ filename: 'docs/a.md' }], allowlist: ALLOWLIST });
+  const result = fixture.run(['7', '--head', SHA_A]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /merged into release, not main/);
+  assert.doesNotMatch(result.stdout, /Merged:/);
+});
+
+test('a protected path past the first 30 files still stops the merge', (t) => {
+  const compareFiles = Array.from({ length: 40 }, (_, i) => ({ filename: 'docs/f' + String(i).padStart(2, '0') + '.md' }));
+  compareFiles[35] = { filename: 'scripts/setup.sh' };
+  const fixture = setup(t, { workflows: 0, allowlist: ALLOWLIST, compareFiles });
+  const result = fixture.run(['7', '--head', SHA_A]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /outside \.agents\/merge-allowlist: scripts\/setup\.sh\n/);
+  assert.deepEqual(mergedAt(fixture), []);
+});
+
+test('an allowlist that cannot be read, or holds a pattern it cannot match safely, stops the merge', (t) => {
+  for (const state of [{ allowlist: '', allowlistError: true }, { allowlist: 'docs/*\n' }, { allowlist: '/docs/\n' }, { allowlist: 'docs/../rules/\n' }]) {
+    const fixture = setup(t, { workflows: 0, compareFiles: [{ filename: 'docs/a.md' }], ...state });
+    const result = fixture.run(['7', '--head', SHA_A]);
+    assert.equal(result.status, 1, JSON.stringify(state));
+    assert.deepEqual(mergedAt(fixture), [], JSON.stringify(state));
+  }
 });
 
 test('a head that moves while checks run stops before the merge', (t) => {
@@ -541,7 +663,10 @@ test('AGENT_MERGE_REPO names the repository when no --repo is given', (t) => {
   const fixture = setup(t, { runs: { [SHA_A]: [{ id: 81, conclusion: 'success' }] } });
   const result = fixture.run(['7', '--head', SHA_A], { env: { AGENT_MERGE_REPO: 'acme/widgets' } });
   assert.equal(result.status, 0, result.stderr);
-  for (const call of fixture.state().calls) assert.equal(call[call.indexOf('--repo') + 1], 'acme/widgets', call.join(' '));
+  for (const call of fixture.state().calls) {
+    if (call[0] === 'api') assert.ok(call.some((a) => a.startsWith('repos/acme/widgets/')), call.join(' '));
+    else assert.equal(call[call.indexOf('--repo') + 1], 'acme/widgets', call.join(' '));
+  }
   assert.deepEqual(mergedAt(fixture), [SHA_A]);
 });
 
