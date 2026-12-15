@@ -47,6 +47,9 @@ Then:
 - the head SHA you reviewed;
 - for CHANGES: numbered, concrete findings with file and line, each one a
   thing the developer can fix;
+- `Nits:` wording, naming or style the developer may fix in passing, or
+  `none`; a nit alone never makes the verdict CHANGES, so it never costs
+  a review round;
 - `Notes for the approver:` anything risky but correct, or `none`.
 
 PASS means you found nothing the developer must fix; it is not permission to

@@ -84,6 +84,7 @@ Visual: <verified at 390px and 1280px, light and dark - screenshots: ...> or <no
 Checked: <intent, layout, states, accessibility, motion - one line>
 Findings:
 1. <file>:<line> - <problem and its effect on a user>. Fix: <direction>.
+Nits: <polish the developer may take in passing; never a reason for CHANGES, or none>
 Notes for the approver: <items to weigh, or none>
 ```
 

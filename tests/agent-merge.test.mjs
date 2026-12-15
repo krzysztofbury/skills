@@ -65,6 +65,10 @@ if (group === 'pr' && command === 'view') {
     process.stdout.write(parents.map((p) => p + '\n').join(''));
   } else if (match) {
     process.stdout.write((state.committerLogin ?? 'web-flow') + '\t' + String(state.verified ?? true) + '\n');
+  } else if (path === 'repos/acme/widgets/actions/workflows') {
+    process.stdout.write(String(state.workflows ?? 1) + '\n');
+  } else if (path === 'repos/acme/widgets/pulls/7/files') {
+    process.stdout.write((state.prFiles ?? ['README.md']).filter((f) => f.startsWith('.github/workflows/')).map((f) => f + '\n').join(''));
   } else if ((match = path.match(/^repos\/acme\/widgets\/git\/ref\/heads\/(.+)$/))) {
     process.stdout.write((state.bare ? realGit('rev-parse', 'refs/heads/' + match[1]) : state.baseTip) + '\n');
   } else {
@@ -251,6 +255,33 @@ test('a failing check stops before the merge', (t) => {
   assert.match(result.stderr, /checks failed on a{40}: run 42; not merged/);
   assert.deepEqual(mergedAt(fixture), []);
   assertCleanTemp(fixture);
+});
+
+test('a repository with no workflow merges the head without waiting for a run', (t) => {
+  const fixture = setup(t, { workflows: 0 });
+  const result = fixture.run(['7', '--head', SHA_A]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /acme\/widgets has no workflow, so there is no CI run to wait for/);
+  assert.equal(calls(fixture, 'run', 'watch').length, 0);
+  assert.deepEqual(mergedAt(fixture), [SHA_A]);
+  assert.match(result.stdout, /Runs: none\n/);
+  assertCleanTemp(fixture);
+});
+
+test('without a workflow on main, a pull request that adds one still waits for its run', (t) => {
+  const fixture = setup(t, { workflows: 0, prFiles: ['README.md', '.github/workflows/ci.yml'] });
+  const result = fixture.run(['7']);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /no workflow run appeared for a{40}/);
+  assert.deepEqual(mergedAt(fixture), []);
+});
+
+test('a repository with a workflow but no run on the head stops instead of merging', (t) => {
+  const fixture = setup(t, { workflows: 1 });
+  const result = fixture.run(['7']);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /no workflow run appeared for a{40}/);
+  assert.deepEqual(mergedAt(fixture), []);
 });
 
 test('a head that moves while checks run stops before the merge', (t) => {

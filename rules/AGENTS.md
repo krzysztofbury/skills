@@ -24,7 +24,8 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
   CI workflows or infrastructure, and `designer` when it changes UI. Merge
   only after every review passed on the same head SHA.
 - Merge with `agent-merge <N> --head <reviewed SHA>` when it is installed
-  (`~/.local/bin`): it waits on CI by run ID and merges only that head.
+  (`~/.local/bin`): it waits on CI by run ID and merges only that head,
+  and in a repository without workflows it merges that head at once.
   Without it, wait by the run ID for the pushed commit (`gh run watch ID
   --exit-status --interval 30`), since `gh pr checks --watch` has hung
   after checks finished; gh's default 3-second refresh spends about 2,400
@@ -36,6 +37,11 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
   and parsing the two together breaks a JSON parse or a SHA comparison.
   While CI runs, compare each job's elapsed time with its finished
   siblings and report an outlier at once instead of waiting.
+- Run a merge, push or other outward command as one plain command with
+  literal arguments: read the head SHA in an earlier call and paste in the
+  copied output, the copying route of the SHA rule above.
+  A harness safety check (Claude Code's auto mode) refuses a merge chained
+  with `$(...)`, `;` or `&&`, and the owner ends up typing it by hand.
 - After merging a pull request that releases nothing, watch `main`'s CI run
   in the background and carry on; report it only if it fails. Before a tag,
   release or deploy, wait on `main`'s run for that exact commit.
