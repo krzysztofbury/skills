@@ -316,6 +316,7 @@ test('without a merge allowlist on the base branch, any path merges as before', 
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(mergedAt(fixture), [SHA_A]);
   assert.equal(apiCalls(fixture, 'repos/acme/widgets/compare/').length, 0);
+  assert.doesNotMatch(result.stderr, /404|allowlist/);
 });
 
 test('a pull request whose every path is on the base branch allowlist merges', (t) => {

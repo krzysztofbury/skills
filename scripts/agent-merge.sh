@@ -270,10 +270,11 @@ without_ci() {
 read_allowlist() {
   local raw line
   allowlist=()
-  if ! raw=$(gh_read api ${api_args[@]+"${api_args[@]}"} -H 'Accept: application/vnd.github.raw' \
-    "repos/$slug/contents/.agents/merge-allowlist?ref=$base_ref"); then
-    grep -q 'HTTP 404' "$work/gh.stderr" || stop "cannot read .agents/merge-allowlist from $base_ref; not merged"
-    return 0
+  if ! raw=$(gh api ${api_args[@]+"${api_args[@]}"} -H 'Accept: application/vnd.github.raw' \
+    "repos/$slug/contents/.agents/merge-allowlist?ref=$base_ref" 2>"$work/gh.stderr"); then
+    grep -q 'HTTP 404' "$work/gh.stderr" && return 0
+    cat "$work/gh.stderr" >&2
+    stop "cannot read .agents/merge-allowlist from $base_ref; not merged"
   fi
   allowlist_on=1
   while IFS= read -r line; do
