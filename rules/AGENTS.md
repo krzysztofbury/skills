@@ -73,6 +73,12 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
 - Pass multi-line pull request, issue and commit text from a scratch file
   (`--body-file`, `git commit -F`). A permission hook cannot inspect a
   `$(cat <<EOF ...)` substitution, so it holds the command for review.
+- In a REPL or code-mode script, write a character itself or build it with
+  `String.fromCharCode`, never as a `\uXXXX` escape: the safety check cannot
+  read escaped code and refuses to run it.
+- When the rules forbid em or en dashes, write plain hyphens and grep each
+  written file for them before finishing; a dash slips in from habit, not
+  from the source.
 
 ## Questions & Causes
 
