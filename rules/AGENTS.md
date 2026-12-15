@@ -75,11 +75,13 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
 - Pass multi-line pull request, issue and commit text from a scratch file
   (`--body-file`, `git commit -F`). A permission hook cannot inspect a
   `$(cat <<EOF ...)` substitution, so it holds the command for review.
-- In a REPL or code-mode script, write a character itself or build it with
-  `String.fromCharCode`, never as a `\uXXXX` escape: the safety check cannot
+- In a REPL or code-mode script, write a character itself or build it
+  (`String.fromCharCode(0x2014)` in JavaScript, `chr(0x2014)` in Python),
+  never as a `\uXXXX` escape: Claude Code's auto-mode safety check cannot
   read escaped code and refuses to run it.
 - When the rules forbid em or en dashes, write plain hyphens and grep each
-  written file for them before finishing; a dash slips in from habit, not
+  written file for them before finishing
+  (`grep -nP '[\x{2013}\x{2014}]' FILE`); a dash slips in from habit, not
   from the source.
 
 ## Questions & Causes
