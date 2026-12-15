@@ -5,6 +5,18 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.26.0] - 2026-12-15
+
+### Changed
+
+- Base rules: a REPL or code-mode script writes a character itself or builds
+  it with `String.fromCharCode` instead of a `\u` escape, which the safety
+  check cannot read and refuses to run; when the rules forbid em or en dashes,
+  agents write plain hyphens and grep each written file before finishing.
+- The dash guard hooks no longer suggest a `\u` escape without saying where:
+  an escape belongs in the file's syntax, never in a REPL or code-mode
+  script, which the safety check refuses.
+
 ## [4.25.0] - 2026-12-15
 
 ### Added

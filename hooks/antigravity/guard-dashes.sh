@@ -47,5 +47,5 @@ fi
 
 jq -cn --arg n "$added" '{
   decision: "deny",
-  reason: ("This change adds " + $n + " em/en dash(es) (U+2014, U+2013). Use a plain hyphen (-) instead and retry. If a literal dash is required, write it as an escape such as \\u2014 or ask the user.")
+  reason: ("This change adds " + $n + " em/en dash(es) (U+2014, U+2013). Use a plain hyphen (-) instead and retry. If the file itself needs the character, write it in the escape syntax of the file (such as \\u2014 in JSON or JavaScript source), never as an escape in a REPL or code-mode script, which the safety check refuses; or ask the user.")
 }'
