@@ -5,7 +5,7 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
-## [4.25.0] - 2026-12-15
+## [4.26.0] - 2026-12-15
 
 ### Changed
 
@@ -13,6 +13,21 @@ section for that version becomes the GitHub release notes. See
   it with `String.fromCharCode` instead of a `\u` escape, which the safety
   check cannot read and refuses to run; when the rules forbid em or en dashes,
   agents write plain hyphens and grep each written file before finishing.
+
+## [4.25.0] - 2026-12-15
+
+### Added
+
+- `AGENT_MERGE_WATCH_SECONDS` sets how often `agent-merge` refreshes a
+  workflow run it waits on (a positive whole number, default 30).
+
+### Fixed
+
+- `agent-merge` refreshes a workflow run it waits on every 30 seconds
+  instead of gh's 3-second default, which spends about 2,400 REST calls an
+  hour per run. Several waits in parallel used up the account's hourly REST
+  quota and stopped every `gh` call. The base rules give the same interval
+  for `gh run watch`.
 
 ## [4.24.1] - 2026-12-11
 

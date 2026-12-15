@@ -15,7 +15,8 @@ that require an up-to-date branch, passing checks and signed commits:
      'git merge-tree --write-tree' makes of them. DIRTY: stops with
      "UPDATE:"; the developer merges the base in and resolves the conflict
      by hand. It never merges, commits, rebases or pushes locally.
-  3. Waits for every workflow run on the head: 'gh run watch ID --exit-status'.
+  3. Waits for every workflow run on the head: 'gh run watch ID --exit-status
+     --interval 30'.
   4. Stops if the head moved while it waited.
   5. Merges: 'gh pr merge PR --squash --match-head-commit SHA --delete-branch',
      then reads the pull request back and reports it merged only when
@@ -45,7 +46,9 @@ agent-merge sets it, so text the agent reads cannot choose the repository.
 
 AGENT_MERGE_POLL_SECONDS (default 10) and
 AGENT_MERGE_WAIT_SECONDS (default 600) bound the waits for GitHub to settle
-the merge state, head and runs.
+the merge state, head and runs. AGENT_MERGE_WATCH_SECONDS (a positive whole
+number of seconds, default 30) is how often gh run watch refreshes a run; gh's own default of 3 seconds costs
+about 2,400 REST calls an hour per run, half the account's hourly quota.
 EOF
 }
 
@@ -88,7 +91,8 @@ if [[ -n "$pinned" ]]; then
 fi
 poll=${AGENT_MERGE_POLL_SECONDS:-10}
 wait_limit=${AGENT_MERGE_WAIT_SECONDS:-600}
-[[ "$poll" =~ ^[0-9]+$ && "$wait_limit" =~ ^[0-9]+$ ]] || { usage >&2; exit 2; }
+watch_every=${AGENT_MERGE_WATCH_SECONDS:-30}
+[[ "$poll" =~ ^[0-9]+$ && "$wait_limit" =~ ^[0-9]+$ && "$watch_every" =~ ^[1-9][0-9]*$ ]] || { usage >&2; exit 2; }
 attempts=$(( poll > 0 ? wait_limit / poll + 1 : 3 ))
 api_args=()
 export GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 NO_COLOR=1
@@ -264,7 +268,7 @@ watch_runs() {
       runs+=("$id")
       (( ! dry_run )) || continue
       say "watching run $id"
-      gh run watch "$id" "${repo_args[@]}" --exit-status >&2 && continue
+      gh run watch "$id" "${repo_args[@]}" --exit-status --interval "$watch_every" >&2 && continue
       outcome=$(gh_read run view "$id" "${repo_args[@]}" --json status,conclusion --jq '[.status, .conclusion] | @tsv') || outcome=
       [[ "${outcome%%$'\t'*}" == completed ]] && passing "${outcome#*$'\t'}" || failed+=("$id")
     done
