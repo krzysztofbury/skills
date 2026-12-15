@@ -169,6 +169,7 @@ test('an up-to-date pull request merges at the head it waited on', (t) => {
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(calls(fixture, 'run', 'watch').map((c) => c[2]), ['11', '12']);
   assert.ok(calls(fixture, 'run', 'watch').every((c) => c.includes('--exit-status')));
+  assert.ok(calls(fixture, 'run', 'watch').every((c) => c.join(' ').includes('--interval 30')), 'not gh\'s 3 s default');
   assert.deepEqual(mergedAt(fixture), [SHA_A]);
   assert.ok(calls(fixture, 'pr', 'merge')[0].includes('--squash') && calls(fixture, 'pr', 'merge')[0].includes('--delete-branch'));
   assert.equal(calls(fixture, 'pr', 'checks').length, 0);
@@ -527,6 +528,18 @@ test('a pull request that gh resolves outside the pinned repository is not merge
   assert.equal(result.status, 1);
   assert.match(result.stderr, /not the pinned acme\/gadgets/);
   assert.deepEqual(mergedAt(fixture), []);
+});
+
+test('AGENT_MERGE_WATCH_SECONDS sets how often a run is refreshed, and only a positive whole number is taken', (t) => {
+  const fixture = setup(t, { runs: { [SHA_A]: [{ id: 11, conclusion: 'success' }] } });
+  const result = fixture.run(['7'], { env: { AGENT_MERGE_WATCH_SECONDS: '45' } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(calls(fixture, 'run', 'watch').every((c) => c.join(' ').includes('--interval 45')));
+  for (const value of ['0', 'abc', '-5', '1.5']) {
+    const bad = setup(t, { runs: { [SHA_A]: [{ id: 11, conclusion: 'success' }] } });
+    assert.equal(bad.run(['7'], { env: { AGENT_MERGE_WATCH_SECONDS: value } }).status, 2, value);
+    assert.equal(bad.state().calls.length, 0, value);
+  }
 });
 
 test('usage errors exit 2 and --help exits 0', (t) => {

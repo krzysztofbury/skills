@@ -26,8 +26,10 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
 - Merge with `agent-merge <N> --head <reviewed SHA>` when it is installed
   (`~/.local/bin`): it waits on CI by run ID and merges only that head.
   Without it, wait by the run ID for the pushed commit (`gh run watch ID
-  --exit-status`), since `gh pr checks --watch` has hung after checks
-  finished, and compare the PR head (`gh pr view --json headRefOid`) with
+  --exit-status --interval 30`), since `gh pr checks --watch` has hung
+  after checks finished; gh's default 3-second refresh spends about 2,400
+  REST calls an hour per run and has used up the account's hourly quota.
+  Compare the PR head (`gh pr view --json headRefOid`) with
   the reviewed SHA before `gh pr merge`, since a PR can lag behind the
   branch and merging a stale head ships half the work. Read a `gh` result
   from stdout only (`--json` with `--jq`): `gh` prints hints on stderr,
