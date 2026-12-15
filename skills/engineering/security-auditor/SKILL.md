@@ -75,6 +75,7 @@ Findings:
 1. <file>:<line> - <problem>. Exploit: <attacker, input, result>. Fix: <direction>.
 Hypotheses:
 - <file>:<line> - <what might be wrong> - <what would confirm it>.
+Nits: <hardening the developer may take in passing; never a reason for CHANGES, or none>
 Notes for the approver: <risky but correct items, hypotheses worth weighing, or none>
 ```
 

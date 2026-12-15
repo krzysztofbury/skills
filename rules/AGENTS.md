@@ -38,7 +38,8 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
   While CI runs, compare each job's elapsed time with its finished
   siblings and report an outlier at once instead of waiting.
 - Run a merge, push or other outward command as one plain command with
-  literal arguments: read the head SHA in an earlier call and paste it in.
+  literal arguments: read the head SHA in an earlier call and paste in the
+  copied output, the copying route of the SHA rule above.
   A harness safety check (Claude Code's auto mode) refuses a merge chained
   with `$(...)`, `;` or `&&`, and the owner ends up typing it by hand.
 - After merging a pull request that releases nothing, watch `main`'s CI run

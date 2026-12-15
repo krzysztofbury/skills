@@ -17,7 +17,7 @@ section for that version becomes the GitHub release notes. See
 - `developer` checks its work before handing over: runs the change for
   real, tries to break it, reads its diff as the reviewer would, and makes
   the pull request match the final code.
-- `reviewer` and `designer` list nits apart; a nit alone never makes a
+- `reviewer`, `designer` and `security-auditor` list nits apart; a nit alone never makes a
   verdict CHANGES.
 - `chief-of-staff` counts CHANGES verdicts of every review role together
   toward the two-round limit, attended sessions included.

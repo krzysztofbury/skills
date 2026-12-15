@@ -60,9 +60,9 @@ printf '{"ledger": "%s"}\n' "$tmp/from-config.sqlite" >"$XDG_CONFIG_HOME/retro/c
 [ "$(env -u RETRO_LEDGER python3 -I "$ledger" path)" = "$tmp/from-config.sqlite" ] \
   || fail "config ledger key ignored"
 
-# Default path when neither is set.
+# Default path when neither is set, run outside any repository ledger.
 rm "$XDG_CONFIG_HOME/retro/config.json"
-[ "$(env -u RETRO_LEDGER XDG_STATE_HOME="$tmp/state" python3 -I "$ledger" path)" \
+[ "$(cd "$tmp" && env -u RETRO_LEDGER XDG_STATE_HOME="$tmp/state" python3 -I "$ledger" path)" \
   = "$tmp/state/retro/ledger.sqlite" ] || fail "XDG_STATE_HOME default"
 
 # JSON Lines backend: same commands, entries kept one per line.
