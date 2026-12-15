@@ -16,7 +16,8 @@ Gemini CLI, and Antigravity.
 - `scripts/`: the installer, `agent-scratch`, a disposable scratch-directory
   helper for agents ([docs/AGENT-SCRATCH.md](docs/AGENT-SCRATCH.md)),
   `agent-merge`, which brings a pull request that is only behind up to date, waits on its CI runs
-  (none in a repository without workflows)
+  (none in a repository without workflows), refuses paths outside a
+  `.agents/merge-allowlist` on the base branch when the repository has one,
   and squash-merges the head it waited on (`agent-merge --help`), and
   model-free OpenCode checks for council isolation and skill discovery.
 

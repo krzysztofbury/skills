@@ -5,6 +5,18 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.28.0] - 2026-12-15
+
+### Added
+
+- `agent-merge` reads `.agents/merge-allowlist` from the base branch and
+  refuses a merge when any path the head changes, the old path of a rename
+  included, is not on it. A repository without CI or rulesets can let agents
+  merge documentation themselves while every other path stays the owner's.
+  Without the file nothing changes.
+- `approver`: in a repository with that file, merge only through
+  `agent-merge`, and escalate when it is not installed.
+
 ## [4.27.0] - 2026-12-15
 
 ### Changed

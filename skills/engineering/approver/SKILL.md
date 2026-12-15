@@ -107,7 +107,9 @@ each issue goal as met or not met with how you know (for `UPDATE`, what
   without `--update`: it waits on that head's CI runs (none in a
   repository without workflows) and merges only that SHA. Otherwise run
   `gh pr merge <N> --squash --match-head-commit <that SHA>`, as one plain
-  command with the SHA pasted in. Post `APPROVE`
+  command with the SHA pasted in, except in a repository whose `main`
+  holds `.agents/merge-allowlist`: there only `agent-merge` may merge,
+  since it checks every path against that list, so without it `ESCALATE`. Post `APPROVE`
   only when the tool printed `Merged:` or `gh pr view` shows the pull
   request merged at that SHA. When it stops instead (`UPDATE:`, failed
   checks, a fork, a moved head, a refused merge, any exit other than 0),

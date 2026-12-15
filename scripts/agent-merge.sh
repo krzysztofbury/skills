@@ -19,6 +19,10 @@ that require an up-to-date branch, passing checks and signed commits:
      --interval 30'. A repository with no workflow, whose pull request adds
      none, has no CI to wait for: it goes on to the merge without a run.
   4. Stops if the head moved while it waited.
+  Before step 3, in a repository whose base branch holds
+  .agents/merge-allowlist, it lists the files the head changes against
+  the base, the old path of every rename or copy included, and stops when
+  any path is not on that list (see below).
   5. Merges: 'gh pr merge PR --squash --match-head-commit SHA --delete-branch',
      then reads the pull request back and reports it merged only when
      GitHub shows it MERGED at SHA, even when gh pr merge exited non-zero.
@@ -44,6 +48,16 @@ AGENT_MERGE_REPO=OWNER/NAME pins the repository: agent-merge merges only
 there, a different --repo exits 2 before any gh call, and a pull request
 that gh resolves elsewhere stops. A runner that lets an agent call
 agent-merge sets it, so text the agent reads cannot choose the repository.
+
+.agents/merge-allowlist, read from the base branch on GitHub, never from
+the pull request, holds one path per line: a line ending in / allows every
+path under that directory, any other line allows that exact path; blank
+lines and lines starting with # are skipped. A pattern with *, a leading /
+or a .. segment, an allowlist GitHub cannot serve, or a diff of 300 files
+or more, which GitHub's compare cannot list in full, stops the merge.
+Without the file nothing changes. A repository with no CI or rulesets can
+let agents merge only documentation this way while every other path stays
+the owner's.
 
 AGENT_MERGE_POLL_SECONDS (default 10) and
 AGENT_MERGE_WAIT_SECONDS (default 600) bound the waits for GitHub to settle
@@ -251,6 +265,59 @@ without_ci() {
   [[ -z "$added" ]]
 }
 
+# Why: in a repository without CI or rulesets, agent-merge is the only
+# check between an agent and main, so the list comes from the base branch.
+read_allowlist() {
+  local raw line
+  allowlist=()
+  if ! raw=$(gh_read api ${api_args[@]+"${api_args[@]}"} -H 'Accept: application/vnd.github.raw' \
+    "repos/$slug/contents/.agents/merge-allowlist?ref=$base_ref"); then
+    grep -q 'HTTP 404' "$work/gh.stderr" || stop "cannot read .agents/merge-allowlist from $base_ref; not merged"
+    return 0
+  fi
+  allowlist_on=1
+  while IFS= read -r line; do
+    line=${line%$'\r'}
+    line=${line#"${line%%[![:space:]]*}"}
+    line=${line%"${line##*[![:space:]]}"}
+    [[ -n "$line" && "$line" != '#'* ]] || continue
+    [[ "$line" != *'*'* && "$line" != /* && "/$line/" != */../* ]] \
+      || stop ".agents/merge-allowlist holds a pattern agent-merge does not match: $line; not merged"
+    allowlist+=("$line")
+  done <<<"$raw"
+}
+
+allowed() {
+  local pattern
+  for pattern in ${allowlist[@]+"${allowlist[@]}"}; do
+    if [[ "$pattern" == */ ]]; then
+      [[ "$1" == "$pattern"?* ]] && return 0
+    else
+      [[ "$1" == "$pattern" ]] && return 0
+    fi
+  done
+  return 1
+}
+
+check_allowlist() {
+  local sha=$1 listing count path old outside=()
+  (( allowlist_on )) || return 0
+  listing=$(gh_read api ${api_args[@]+"${api_args[@]}"} "repos/$slug/compare/$base_ref...$sha" \
+    --jq '(.files // error("the compare lists no files") | length), (.files[] | [.status, .filename, (.previous_filename // "")] | @tsv)') \
+    || stop "cannot list the files $sha changes against $base_ref; not merged"
+  count=${listing%%$'\n'*}
+  [[ "$count" =~ ^[0-9]+$ ]] || stop "gh returned no file count for $sha: $count"
+  (( count < 300 )) || stop "$sha changes $count files, more than GitHub's compare lists in full; not merged"
+  [[ "$listing" == *$'\n'* ]] && listing=${listing#*$'\n'} || listing=
+  [[ "$(grep -c . <<<"$listing")" == "$count" ]] || stop "the file list of $sha does not match its count $count; not merged"
+  while IFS=$'\t' read -r _ path old; do
+    allowed "$path" || outside+=("$path")
+    [[ -z "$old" ]] || allowed "$old" || outside+=("$old")
+  done <<<"$listing"
+  [[ ${#outside[@]} -eq 0 ]] || stop "#$pr changes paths outside .agents/merge-allowlist: ${outside[*]}"
+  say "every path $sha changes is on .agents/merge-allowlist"
+}
+
 watch_runs() {
   local sha=$1 try=1 id run_status conclusion outcome lines fresh failed=() pending=()
   runs=()
@@ -301,6 +368,8 @@ pin_repository
 [[ -z "$pinned" || "$(lower "${repo_args[1]}")" == "$(lower "$pinned")" ]] || stop "#$pr resolves to ${repo_args[1]}, not the pinned $pinned; not merged"
 [[ "$cross_repo" == false ]] || stop "#$pr comes from a fork; agent-merge merges only branches of $slug"
 [[ -z "$expected_head" || "$head" == "$expected_head" ]] || stop "#$pr head is $head, not the expected $expected_head"
+allowlist_on=0
+read_allowlist
 for round in 1 2 3; do
   [[ "$pr_state" == OPEN ]] || stop "#$pr is $pr_state, not OPEN"
   case "$merge_state" in
@@ -310,6 +379,7 @@ for round in 1 2 3; do
     DIRTY) conflict_stop ;;
   esac
   sha=$head
+  check_allowlist "$sha"
   watch_runs "$sha"
   if (( dry_run )); then
     printf 'Would merge #%s at %s after runs %s: gh pr merge %s --squash --match-head-commit %s --delete-branch\n' \
