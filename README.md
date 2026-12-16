@@ -59,7 +59,7 @@ has a Configuration section where that applies.
 ## Install
 
 Pick one route per machine: both install the same skills, and using both
-gives you every skill twice.
+can give you every skill twice.
 
 ### Full kit (recommended)
 
@@ -85,11 +85,12 @@ With the [skills](https://skills.sh) CLI, choose skills in its picker:
 npx skills@latest add krzysztofbury/skills
 ```
 
-It copies each skill's folder and nothing else: no hooks, base rules or
-scripts. Run `npx skills@latest update` to update. The role skills
+It installs each chosen skill's folder and nothing else: no hooks, base
+rules or scripts. Run `npx skills@latest update` to update. The role skills
 (`chief-of-staff`, `architect`, `developer`, `reviewer`, `approver` and the
-rest) work alone, but they are written to work as a set; `approver` and
-`developer` use `agent-merge` when it is installed and plain `gh` otherwise.
+rest) work alone, but they are written to work as a set. `approver` merges with
+`agent-merge` when it is installed and with `gh` otherwise, except in a
+repository with `.agents/merge-allowlist`, where it escalates instead.
 
 Review a skill and its dependencies before linking it: some require an
 authorized analytics, health-data, database, or network connection.
