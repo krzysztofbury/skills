@@ -58,15 +58,39 @@ has a Configuration section where that applies.
 
 ## Install
 
+Pick one route per machine: both install the same skills, and using both
+can give you every skill twice.
+
+### Full kit (recommended)
+
+Clone the repository and run the installer:
+
 ```bash
 scripts/install.sh            # every harness
 scripts/install.sh --claude   # Claude Code only
 scripts/install.sh --dry-run  # show what would change
 ```
 
-Skills are symlinked, never copied. A sources file can add your own private
-skills and pinned skills from other repositories next to these ones, without
-forking or copying them. See [docs/INSTALL.md](docs/INSTALL.md).
+You get the skills, the hooks, the base rules, `agent-merge` and
+`agent-scratch`. Skills are symlinked, never copied, so `git pull` updates
+them. A sources file can add your own private skills and pinned skills from
+other repositories next to these ones, without forking or copying them. See
+[docs/INSTALL.md](docs/INSTALL.md).
+
+### Skills only
+
+With the [skills](https://skills.sh) CLI, choose skills in its picker:
+
+```bash
+npx skills@latest add krzysztofbury/skills
+```
+
+It installs each chosen skill's folder and nothing else: no hooks, base
+rules or scripts. Run `npx skills@latest update` to update. The role skills
+(`chief-of-staff`, `architect`, `developer`, `reviewer`, `approver` and the
+rest) work alone, but they are written to work as a set. `approver` merges with
+`agent-merge` when it is installed and with `gh` otherwise, except in a
+repository with `.agents/merge-allowlist`, where it escalates instead.
 
 Review a skill and its dependencies before linking it: some require an
 authorized analytics, health-data, database, or network connection.
