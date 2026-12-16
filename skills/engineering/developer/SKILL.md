@@ -84,6 +84,10 @@ report they will read.
 Check your work the way the reviewer will, so review finds nothing you
 could have found:
 
+- Give a second path to existing behavior (a fallback, a retry, a
+  migration) every skip, dedupe and guard the first path applies, and test
+  the cases where the two differ. A step that replaces something removes
+  the old only after the new is in place; run its failure path once.
 - Run the change for real once, outside the tests: the command, the hook
   fed a real payload, the page in a browser. Then try to break it with
   the inputs a reviewer would pick (each boundary in your code, the
