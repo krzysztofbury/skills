@@ -7,12 +7,17 @@ section for that version becomes the GitHub release notes. See
 
 ## [4.29.0] - 2026-12-16
 
-### Changed
+### Added
 
 - `chief-of-staff`: a release the owner ties to several issues gets one
-  `Release: #a, #b, #c` issue when it is tied, and a 🙋 comment with the exact
-  commit once they are all Done and CI is green. Every step that waits on the
-  owner gets a 🙋 line in the note, also when the card does not block.
+  `Release: #a, #b, #c` issue in Backlog when it is tied. Once they are all
+  Done and CI is green, it gets a 🙋 comment with the exact commit and moves
+  to Blocked; the owner's approval starts `devops` in deploy mode for that
+  commit.
+- `chief-of-staff`: a step that waits on the owner while the card does not
+  gets a 🙋 line too, and the card stays in its column. Only a 🙋 line the
+  card itself waits on moves it to Blocked, and the digest lists the
+  unanswered non-blocking ones after the Blocked cards.
 
 ## [4.28.2] - 2026-12-16
 
