@@ -98,9 +98,9 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
 - Name a cause only once evidence rules out the alternatives: a
   reproduction, a log line, or a change that makes the failure go away.
   Until then, call it a hypothesis and name the check that would confirm it.
-  Test a fix against that reproduction before you offer it as the
-  recommended option; an untested fix that fails costs the user a second
-  decision.
+  Test a fix against that evidence (rerun the reproduction, recheck the log)
+  before you offer it as the recommended option; an untested fix that fails
+  costs the user a second decision.
 - When the user settles how a project does something (a release step, a
   review rule), write it into the project document that governs it, in the
   same change; a decision kept only in chat is repeated the wrong way later.
