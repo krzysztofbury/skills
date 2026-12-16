@@ -274,10 +274,12 @@ card or reopens an issue.
   exact commit and a 🙋 line asking the owner to approve releasing that
   commit, and move it to Blocked. The owner's `Owner:` approval of that
   commit moves it to Ready, where you start `devops` in deploy mode for that
-  commit; `DEPLOY: DONE` moves it to Done.
+  commit and move it to Building once the runner accepts the run;
+  `DEPLOY: DONE` moves it to Done.
 - A step that waits on the owner while the card does not (an alert to
-  dismiss after a merge, a check on a device after Done) gets a 🙋 line in
-  your note too, and the card stays in its column. The 🙋 line is what
+  dismiss after a merge, a secret to rotate after a merge) gets a 🙋 line in
+  your note too, and the card stays in its column. A shipped check keeps its
+  `check-shipped` label (section 4) and gets no 🙋 line. The 🙋 line is what
   reaches the owner, here and in the digest; prose saying a step "waits for
   the owner" reaches no one.
 - After a card reaches Done, and after the owner answers any escalation
