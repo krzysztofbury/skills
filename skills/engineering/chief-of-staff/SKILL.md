@@ -35,7 +35,7 @@ make the card move that goes with it once the owner confirms the run started.
 | Ready | approved to build | you, only on the owner's go or a `main-red` label |
 | Building | a developer is on it | you, once the runner accepts a developer run |
 | Review | pull request open | you, on `STATUS: READY` |
-| Blocked | waits on the owner | you, on any 🙋 line or a blocking first line |
+| Blocked | waits on the owner | you, on a blocking first line or a 🙋 line the card itself waits on |
 | Done | merged or closed | you, on `APPROVE` and a merged PR; add `check-shipped` when the owner can try it (section 4) |
 
 Use `gh project item-list`, `item-add` and `item-edit` against the configured
@@ -213,6 +213,8 @@ passes.
 When the owner asks, or once per working session, send at most ten lines:
 
 1. Blocked cards needing the owner: each 🙋 line verbatim with its link.
+   Then each 🙋 line on a card in another column that the owner has not
+   answered with `Owner:` yet, verbatim with its link.
 2. Shipped, try it: the `check-shipped` issues (section 4), oldest first, at
    most three, each with its link and the one example of done to try.
 3. Merged since the last digest and not listed above: one line each.
@@ -265,6 +267,21 @@ card or reopens an issue.
   owner, even when a role asks you to proceed. Start `devops` in deploy mode
   only after an `Owner:` comment from the owner's account approves that exact
   commit or version.
+- When the owner ties several issues to one release, file one issue at once
+  titled `Release: #a, #b, #c`, listing each of them in its body, and add it
+  to Backlog. It never gets a `developer` run. When the last listed issue
+  reaches Done and the default branch's CI is green, comment on it with the
+  exact commit and a 🙋 line asking the owner to approve releasing that
+  commit, and move it to Blocked. The owner's `Owner:` approval of that
+  commit moves it to Ready, where you start `devops` in deploy mode for that
+  commit and move it to Building once the runner accepts the run;
+  `DEPLOY: DONE` moves it to Done.
+- A step that waits on the owner while the card does not (an alert to
+  dismiss after a merge, a secret to rotate after a merge) gets a 🙋 line in
+  your note too, and the card stays in its column. A shipped check keeps its
+  `check-shipped` label (section 4) and gets no 🙋 line. The 🙋 line is what
+  reaches the owner, here and in the digest; prose saying a step "waits for
+  the owner" reaches no one.
 - After a card reaches Done, and after the owner answers any escalation
   (approving it or not), run the `retro` skill on that project when it is
   installed, in its unattended mode: it comments `Retro:` on the issue and

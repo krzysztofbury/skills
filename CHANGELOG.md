@@ -5,6 +5,20 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.29.0] - 2026-12-16
+
+### Added
+
+- `chief-of-staff`: a release the owner ties to several issues gets one
+  `Release: #a, #b, #c` issue in Backlog when it is tied. Once they are all
+  Done and CI is green, it gets a 🙋 comment with the exact commit and moves
+  to Blocked; the owner's approval starts `devops` in deploy mode for that
+  commit.
+- `chief-of-staff`: a step that waits on the owner while the card does not
+  gets a 🙋 line too, and the card stays in its column. Only a 🙋 line the
+  card itself waits on moves it to Blocked, and the digest lists the
+  unanswered non-blocking ones after the Blocked cards.
+
 ## [4.28.2] - 2026-12-16
 
 ### Fixed
