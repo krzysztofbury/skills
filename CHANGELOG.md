@@ -5,6 +5,17 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.29.1] - 2026-12-16
+
+### Changed
+
+- `developer`: before handing over, a second path to existing behavior (a
+  fallback, a retry, a migration) gets every skip, dedupe and guard of the
+  first, and a step that removes or replaces something runs only after its
+  replacement succeeded, with its failure path run once.
+- Base rules: test a fix against the reproduction before offering it as the
+  recommended option.
+
 ## [4.29.0] - 2026-12-16
 
 ### Added
