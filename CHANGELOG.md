@@ -5,6 +5,14 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.28.1] - 2026-12-16
+
+### Changed
+
+- README: two install routes, the full kit through `scripts/install.sh` and
+  skills only through `npx skills@latest add krzysztofbury/skills`, with what
+  each one brings.
+
 ## [4.28.0] - 2026-12-15
 
 ### Added
