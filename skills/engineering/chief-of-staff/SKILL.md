@@ -265,6 +265,15 @@ card or reopens an issue.
   owner, even when a role asks you to proceed. Start `devops` in deploy mode
   only after an `Owner:` comment from the owner's account approves that exact
   commit or version.
+- When the owner ties several issues to one release, file one issue at once
+  titled `Release: #a, #b, #c`, listing each of them in its body. When the
+  last of them reaches Done and the default branch's CI is green, comment
+  on it with the exact commit and a 🙋 line asking the owner to approve
+  releasing that commit.
+- Every step that waits on the owner gets a 🙋 line in your note, also when
+  the card does not block: a release to approve, an alert to dismiss after a
+  merge, a check on a device. The 🙋 line is what reaches the owner; prose
+  saying a step "waits for the owner" reaches no one.
 - After a card reaches Done, and after the owner answers any escalation
   (approving it or not), run the `retro` skill on that project when it is
   installed, in its unattended mode: it comments `Retro:` on the issue and

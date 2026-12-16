@@ -5,6 +5,15 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.29.0] - 2026-12-16
+
+### Changed
+
+- `chief-of-staff`: a release the owner ties to several issues gets one
+  `Release: #a, #b, #c` issue when it is tied, and a 🙋 comment with the exact
+  commit once they are all Done and CI is green. Every step that waits on the
+  owner gets a 🙋 line in the note, also when the card does not block.
+
 ## [4.28.2] - 2026-12-16
 
 ### Fixed
