@@ -5,6 +5,15 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.28.2] - 2026-12-16
+
+### Fixed
+
+- `architect`, `devops` and `plausible-insights`: the description is quoted,
+  since an unquoted value holding `: ` is not valid YAML and the skills CLI
+  skipped the three skills. A test now checks every skill's frontmatter for
+  such values and that each `name` matches its folder.
+
 ## [4.28.1] - 2026-12-16
 
 ### Changed
