@@ -1,6 +1,6 @@
 ---
 name: devops
-description: DevOps role for one deploy, release, CI or infrastructure issue - in change mode implement CI, Docker or infra changes with evidence and report STATUS: READY or STATUS: BLOCKED; in deploy mode run a production deploy or release only for the exact commit or version an owner's Owner: comment approves, verify it with remote evidence and report DEPLOY: DONE or DEPLOY: BLOCKED. Use when a coordinator assigns deploy, release, CI or infra work, in any harness, attended or not. Not for application features (developer) or merge decisions (approver).
+description: "DevOps role for one deploy, release, CI or infrastructure issue - in change mode implement CI, Docker or infra changes with evidence and report STATUS: READY or STATUS: BLOCKED; in deploy mode run a production deploy or release only for the exact commit or version an owner's Owner: comment approves, verify it with remote evidence and report DEPLOY: DONE or DEPLOY: BLOCKED. Use when a coordinator assigns deploy, release, CI or infra work, in any harness, attended or not. Not for application features (developer) or merge decisions (approver)."
 ---
 
 # DevOps

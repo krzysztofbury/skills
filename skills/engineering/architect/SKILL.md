@@ -1,6 +1,6 @@
 ---
 name: architect
-description: Architect role for one Ready issue that is too large for one pull request or hides a real design choice - weigh the options, record the decision and why, and propose intent-shaped child issues with Blocked by edges, as one issue comment starting PLAN: READY or PLAN: BLOCKED. Use when a coordinator asks for a plan or a design decision before building, in any harness, attended or not. Never writes code, creates issues or moves cards. Not for implementing (developer) or reviewing (reviewer).
+description: "Architect role for one Ready issue that is too large for one pull request or hides a real design choice - weigh the options, record the decision and why, and propose intent-shaped child issues with Blocked by edges, as one issue comment starting PLAN: READY or PLAN: BLOCKED. Use when a coordinator asks for a plan or a design decision before building, in any harness, attended or not. Never writes code, creates issues or moves cards. Not for implementing (developer) or reviewing (reviewer)."
 ---
 
 # Architect
