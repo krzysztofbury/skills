@@ -27,6 +27,9 @@ Without a target flag, installs every target.
 Options:
   --sources FILE         JSON list of skill sources (default: this repository only).
   --rules-overlay FILE   Markdown appended to rules/AGENTS.md in the generated rules.
+  --claude-rules-overlay FILE
+                         Markdown appended only to the Claude Code generated rules
+                         file (after rules/CLAUDE.md and --rules-overlay).
   --claude-rules-file NAME
                          CLAUDE.md (default) or AGENTS.md: the file in ~/.claude
                          that holds the generated rules. The other one is removed
@@ -40,7 +43,7 @@ Options:
 Links ~/.local/bin/agent-scratch and ~/.local/bin/agent-merge for every target.`;
 
 export function parseArgs(argv) {
-  const options = { claude: false, codex: false, agents: false, antigravity: false, explicitCodex: false, sources: null, overlay: null, pruneRoots: [], dryRun: false, claudeRulesFile: 'CLAUDE.md' };
+  const options = { claude: false, codex: false, agents: false, antigravity: false, explicitCodex: false, sources: null, overlay: null, claudeOverlay: null, pruneRoots: [], dryRun: false, claudeRulesFile: 'CLAUDE.md' };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const value = () => {
@@ -54,6 +57,7 @@ export function parseArgs(argv) {
       case '--antigravity': options.antigravity = true; break;
       case '--sources': options.sources = value(); break;
       case '--rules-overlay': options.overlay = value(); break;
+      case '--claude-rules-overlay': options.claudeOverlay = value(); break;
       case '--claude-rules-file': {
         const name = value();
         if (!CLAUDE_RULES_FILES.includes(name)) {
@@ -273,11 +277,22 @@ class Installer {
   }
 }
 
-export function rulesContent(overlayPath) {
-  const sources = ['rules/AGENTS.md', ...(overlayPath ? [overlayPath] : [])];
+export function rulesContent(overlayPath, { harnessBase = null, harnessOverlay = null } = {}) {
+  const parts = [
+    { label: 'rules/AGENTS.md', path: join(repository, 'rules/AGENTS.md') },
+    ...(harnessBase ? [harnessBase] : []),
+    ...(overlayPath ? [{ label: overlayPath, path: overlayPath }] : []),
+    ...(harnessOverlay ? [{ label: harnessOverlay, path: harnessOverlay }] : []),
+  ];
+  const sources = parts.map((entry) => entry.label);
   let content = `${RULES_HEADER} Sources: ${sources.join(', ')}.\n     Edit those files and rerun the installer; changes made here are overwritten. -->\n\n`;
-  content += readFileSync(join(repository, 'rules/AGENTS.md'), 'utf8').trimEnd() + '\n';
-  if (overlayPath) content += '\n' + readFileSync(overlayPath, 'utf8').trimEnd() + '\n';
+  let first = true;
+  for (const entry of parts) {
+    const text = readFileSync(entry.path, 'utf8').trimEnd();
+    if (!text) continue;
+    content += (first ? '' : '\n') + text + '\n';
+    first = false;
+  }
   return content;
 }
 
@@ -295,7 +310,9 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   const antigravityConfig = env.ANTIGRAVITY_CONFIG_DIR || join(home, '.gemini/config');
   const cacheRoot = join(env.XDG_CACHE_HOME || join(home, '.cache'), 'agent-skills');
   const overlay = options.overlay ? resolve(expandHome(options.overlay, home)) : null;
-  if (overlay && !existsSync(overlay)) { console.error(`Rules overlay not found: ${overlay}`); return 1; }
+  if (overlay && (!existsSync(overlay) || !statSync(overlay).isFile())) { console.error(`Rules overlay not found: ${overlay}`); return 1; }
+  const claudeOverlay = options.claudeOverlay ? resolve(expandHome(options.claudeOverlay, home)) : null;
+  if (claudeOverlay && (!existsSync(claudeOverlay) || !statSync(claudeOverlay).isFile())) { console.error(`Claude rules overlay not found: ${claudeOverlay}`); return 1; }
 
   let resolved;
   try {
@@ -313,6 +330,11 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   });
   const skills = new Map(resolved.skills.map((skill) => [skill.name, skill.path]));
   const rules = rulesContent(overlay);
+  const claudeBasePath = join(repository, 'rules/CLAUDE.md');
+  const claudeRules = rulesContent(overlay, {
+    harnessBase: existsSync(claudeBasePath) ? { label: 'rules/CLAUDE.md', path: claudeBasePath } : null,
+    harnessOverlay: claudeOverlay,
+  });
 
   installer.link(join(repository, 'scripts/agent-scratch.sh'), join(home, '.local/bin/agent-scratch'));
   installer.link(join(repository, 'scripts/agent-merge.sh'), join(home, '.local/bin/agent-merge'));
@@ -326,7 +348,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     installer.sync(join(claude, 'hooks'), hooks);
     installer.mergeHooks(join(repository, 'hooks/claude/install-hooks.mjs'), join(repository, 'hooks/claude/hooks.json'), join(claude, 'settings.json'));
     installer.link(join(repository, 'integrations/claude/statusline-command.sh'), join(claude, 'statusline-command.sh'));
-    installer.writeRules(rules, join(claude, options.claudeRulesFile));
+    installer.writeRules(claudeRules, join(claude, options.claudeRulesFile));
     for (const name of CLAUDE_RULES_FILES) {
       if (name !== options.claudeRulesFile) installer.removeRules(join(claude, name));
     }

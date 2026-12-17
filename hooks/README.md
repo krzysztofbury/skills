@@ -62,6 +62,51 @@ Claude Code's `attribution.commit`, `attribution.pr` and
   executable names, aliases, scripts and unrecognized commands can escape
   classification. These detectors are not an enforcement boundary.
 
+## Hooks vs Native Harness Safety
+
+Per [SPEC.md](../SPEC.md), prefer a harness setting or native OS sandbox over a
+shell hook whenever the harness provides one. Each hook in this directory falls
+into one of two categories:
+
+1. **Deterministic rules no harness covers natively (keep):**
+   - `guard-dashes.sh`: Neither Claude Code, Antigravity CLI, nor Codex CLI has
+     a native setting that prevents agents from writing em or en dashes
+     (`U+2014`, `U+2013`). Prompt instructions alone leak dashes from model
+     weights, so a PreToolUse edit/write hook stays the reliable enforcement.
+   - `guard-readonly-postgres.sh`: Native sandboxes and classifiers do not parse
+     `psql` flags/SQL to distinguish read-only inspection from state-changing
+     queries against named development targets.
+   - `auto-lint.sh` / `auto-lint.mjs`: Optional non-destructive post-edit lint
+     feedback (`ruff`, `sqlfluff`, `shellcheck`).
+2. **Bash pattern guards that partially overlap modern Auto Modes and sandboxes:**
+   - `block-dangerous.sh` and `confirm-external-impact.sh` (and Antigravity's
+     `command-guard.sh` adapter) remain useful as a fast, deterministic backstop
+     when running without an OS sandbox or in permissive/turbo modes, not as a
+     security boundary.
+   - **Claude Code:** Native Auto Mode runs a safety classifier configured by
+     `autoMode` environment rules. Set `CLAUDE_HOOK_AUTO_DEFER` (for example
+     `pr-create,pr-merge,push-protected`) so routine PR/branch actions defer to
+     Auto Mode instead of double-prompting, while hooks keep `onFailure: block`
+     as a deterministic backstop when OS sandboxing is off.
+   - **Antigravity (`agy`):** Native `Auto` and `Request Review` presets run
+     commands inside a terminal sandbox. Because user `hooks.json` hooks fail
+     open on runner errors, rely on Antigravity's native sandbox and permission
+     rules (`Deny > Ask > Allow`) as the primary boundary, and treat
+     `command-guard.sh` as a convenience guard only.
+   - **Codex CLI:** Native Landlock/seccomp sandboxing (`workspace-write` +
+     `on-request`) enforces filesystem and network boundaries at the OS level,
+     and Codex does not support Claude-style `ask` hook responses. Bash regex
+     guards are intentionally not ported to Codex; only `auto-lint.mjs` ships
+     there.
+
+| Hook | Claude Code | Antigravity | Codex CLI | Role |
+| --- | --- | --- | --- | --- |
+| `block-dangerous.sh` | PreToolUse (`onFailure: block`) | Via `command-guard.sh` (fail-open) | None (OS sandbox) | Destructive command fallback |
+| `confirm-external-impact.sh` | PreToolUse (`onFailure: block`, auto-defer) | Via `command-guard.sh` (fail-open, auto-defer) | None (OS sandbox) | External mutation gate |
+| `guard-readonly-postgres.sh` | PreToolUse (`onFailure: block`) | Via `command-guard.sh` (fail-open) | None | Deterministic `psql` guard |
+| `guard-dashes.sh` | PreToolUse (`Edit\|Write\|MultiEdit`) | PreToolUse (`edit_file\|write_file`) | None | Hard U+2014/U+2013 block |
+| `auto-lint.sh` / `auto-lint.mjs` | PostToolUse (`Edit\|Write`) | PostToolUse (`edit_file\|write_file`) | PostToolUse (`apply_patch`) | Non-destructive lint check |
+
 ## Low-friction development
 
 The guards cover known command patterns with the following quiet paths:
