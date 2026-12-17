@@ -7,10 +7,10 @@ Gemini CLI, and Antigravity.
 ## Contents
 
 - `skills/`: portable [Agent Skills](https://agentskills.io/).
-- `hooks/`: optional Claude Code guard and lint hooks, and the Codex patch lint
-  hook. See [hooks/README.md](hooks/README.md).
-- `rules/AGENTS.md`: harness-agnostic base rules for coding agents, installed
-  as `CLAUDE.md` / `AGENTS.md` for each harness.
+- `hooks/`: optional guard and lint hooks for Claude Code and Antigravity, and
+  the Codex patch lint hook. See [hooks/README.md](hooks/README.md).
+- `rules/AGENTS.md` and `rules/CLAUDE.md`: harness-agnostic base rules plus
+  Claude-Code-only rules, compiled into each harness's global rules file.
 - `integrations/`: the Claude Code and Antigravity CLI status lines and the
   [OpenDeck Agents control surface](integrations/opendeck/README.md).
 - `scripts/`: the installer, `agent-scratch`, a disposable scratch-directory
@@ -24,7 +24,9 @@ Gemini CLI, and Antigravity.
 ## Available Skills
 
 Skills are grouped in folders under `skills/`. The installer links each one by
-its own name, so the group does not change how a skill is invoked.
+its own name, so the group does not change how a skill is invoked. For a
+task-oriented decision guide, architecture diagram, and Hook x Harness matrix,
+see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 | Group | Skill | Purpose |
 | --- | --- | --- |
@@ -113,6 +115,7 @@ products named in individual skills.
 
 ## Project Docs
 
+- [Architecture & Skill Guide](docs/ARCHITECTURE.md)
 - [Specification](SPEC.md)
 - [Installing](docs/INSTALL.md)
 - [Releasing](RELEASE.md)

@@ -5,6 +5,27 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [4.31.0] - 2026-12-17
+
+### Added
+
+- `docs/ARCHITECTURE.md`: architecture Mermaid diagram, task-oriented decision
+  guide for all 23 skills (including auto vs manual invocation), and a Hook x
+  Harness matrix.
+- `rules/CLAUDE.md` and `--claude-rules-overlay FILE` in `scripts/install.sh`:
+  Claude-Code-only base and personal rules are appended only to Claude Code's
+  generated rules file instead of being sent to Codex, OpenCode, and
+  Antigravity.
+
+### Changed
+
+- `rules/AGENTS.md`: moved Claude-Code-only auto-mode and scratchpad quirks to
+  `rules/CLAUDE.md` so shared base rules stay harness-agnostic.
+- `hooks/README.md`: documented how deterministic hooks (`guard-dashes.sh`,
+  `guard-readonly-postgres.sh`, `auto-lint`) and Bash pattern guards sit beside
+  native Auto Mode classifiers and OS sandboxes across Claude Code, Antigravity,
+  and Codex.
+
 ## [4.30.0] - 2026-12-16
 
 ### Added

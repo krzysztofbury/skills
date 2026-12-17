@@ -1,9 +1,10 @@
 # Agent Working Rules
 
 Portable, harness-agnostic base rules for coding agents (Claude Code, Codex,
-OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
-`AGENTS.md` for each harness from this file plus an optional personal overlay
-(`--rules-overlay`).
+OpenCode, Antigravity, and similar). `scripts/install.sh` generates
+`CLAUDE.md` / `AGENTS.md` for each harness from this file, appends
+`rules/CLAUDE.md` for Claude Code only, and appends optional overlays
+(`--rules-overlay`, `--claude-rules-overlay`).
 
 ## Verification & Deployment
 
@@ -39,9 +40,9 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
   siblings and report an outlier at once instead of waiting.
 - Run a merge, push or other outward command as one plain command with
   literal arguments: read the head SHA in an earlier call and paste in the
-  copied output, the copying route of the SHA rule above.
-  A harness safety check (Claude Code's auto mode) refuses a merge chained
-  with `$(...)`, `;` or `&&`, and the owner ends up typing it by hand.
+  copied output, the copying route of the SHA rule above. Chaining outward
+  commands with `$(...)`, `;` or `&&` defeats permission hooks and safety
+  classifiers, leaving the user to run them by hand.
 - After merging a pull request that releases nothing, watch `main`'s CI run
   in the background and carry on; report it only if it fails. Before a tag,
   release or deploy, wait on `main`'s run for that exact commit.
@@ -81,10 +82,6 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
 - Pass multi-line pull request, issue and commit text from a scratch file
   (`--body-file`, `git commit -F`). A permission hook cannot inspect a
   `$(cat <<EOF ...)` substitution, so it holds the command for review.
-- In a REPL or code-mode script, write a character itself or build it
-  (`String.fromCharCode(0x2014)` in JavaScript, `chr(0x2014)` in Python),
-  never as a `\uXXXX` escape: Claude Code's auto-mode safety check cannot
-  read escaped code and refuses to run it.
 - When the rules forbid em or en dashes, write plain hyphens and grep each
   written file for them before finishing
   (`grep -nP '[\x{2013}\x{2014}]' FILE`); a dash slips in from habit, not
@@ -122,9 +119,8 @@ OpenCode, and similar). `scripts/install.sh` generates `CLAUDE.md` /
 
 - Create disposable artifacts in a unique `mktemp -d` directory under a
   harness-approved location, inside the harness's per-session scratch
-  directory when it has one (Claude Code's session scratchpad), where the guard
-  hooks recognise it; tell subagents the same. Never reuse a shared task
-  directory.
+  directory when it has one, where guard hooks recognise it; tell subagents
+  the same. Never reuse a shared task directory.
 - Use a lifecycle helper or cleanup traps, including termination signals;
   stop task processes before deleting their files. Keep child temporary files
   inside the owned directory. Traps cannot cover SIGKILL or machine crashes.
