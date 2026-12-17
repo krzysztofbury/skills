@@ -44,9 +44,7 @@ repository and are linked next to these through an installer sources file
 - `hooks/codex/`: the Codex patch lint hook, its wiring, and the merge script.
 - `hooks/antigravity/`: Antigravity command guard adapter, dash guard, lint
   hook, wiring, and merge script.
-- `rules/AGENTS.md`: global harness-agnostic base rules installed for every
-  harness; `rules/CLAUDE.md` holds Claude-Code-only rules appended only to the
-  Claude Code rules file.
+- `rules/AGENTS.md`: global base rules installed for every harness.
 - `integrations/<platform>/`: optional integrations, such as the Claude Code
   and Antigravity CLI status lines and the OpenDeck control surface.
 - `scripts/`: the installer, `agent-scratch`, `agent-merge`, and model-free

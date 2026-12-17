@@ -2,9 +2,8 @@
 
 Portable, harness-agnostic base rules for coding agents (Claude Code, Codex,
 OpenCode, Antigravity, and similar). `scripts/install.sh` generates
-`CLAUDE.md` / `AGENTS.md` for each harness from this file, appends
-`rules/CLAUDE.md` for Claude Code only, and appends optional overlays
-(`--rules-overlay`, `--claude-rules-overlay`).
+`CLAUDE.md` / `AGENTS.md` for each harness from this single file plus an
+optional overlay (`--rules-overlay`).
 
 ## Verification & Deployment
 
@@ -82,6 +81,10 @@ OpenCode, Antigravity, and similar). `scripts/install.sh` generates
 - Pass multi-line pull request, issue and commit text from a scratch file
   (`--body-file`, `git commit -F`). A permission hook cannot inspect a
   `$(cat <<EOF ...)` substitution, so it holds the command for review.
+- In a REPL or code-mode script, write a character itself or build it
+  (`String.fromCharCode(0x2014)` in JavaScript, `chr(0x2014)` in Python),
+  never as a `\uXXXX` escape: auto-mode safety checks cannot read escaped code
+  and refuse to run it.
 - When the rules forbid em or en dashes, write plain hyphens and grep each
   written file for them before finishing
   (`grep -nP '[\x{2013}\x{2014}]' FILE`); a dash slips in from habit, not
@@ -127,7 +130,11 @@ OpenCode, Antigravity, and similar). `scripts/install.sh` generates
 - Give tools that write to the current directory by default (`pip download`,
   `curl -O`, `uv build`) an explicit scratch output path.
 - Keep Git worktrees, source changes, and durable deliverables outside
-  disposable scratch. Delete only paths allocated by the current task.
+  disposable scratch. Delete only paths allocated by the current task. Remove
+  every temporary Git worktree (and its merged or abandoned local branch) you
+  created for a task as soon as the pull request merges or the work is
+  abandoned, so no harness leaves orphan worktrees, tmp directories, or scratch
+  files behind.
 - Delete scratch in the call that created it (`agent-scratch`, or
   `D=$(mktemp -d) && ... ; rm -rf "${D:?}"`), or in a later call by its
   literal path. A guard hook cannot check a path read back through
