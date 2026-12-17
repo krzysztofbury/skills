@@ -20,7 +20,7 @@ Requires Node.js 20 or newer and `git` for git sources.
 
 | Target | Skills | Hooks | Rules |
 | --- | --- | --- | --- |
-| `--claude` | `~/.claude/skills/` | `~/.claude/hooks/*.sh`, merged into `~/.claude/settings.json`; `~/.claude/statusline-command.sh` | `~/.claude/CLAUDE.md` (or `AGENTS.md` via `--claude-rules-file`), includes `rules/CLAUDE.md` and `--claude-rules-overlay` |
+| `--claude` | `~/.claude/skills/` | `~/.claude/hooks/*.sh`, merged into `~/.claude/settings.json`; `~/.claude/statusline-command.sh` | `~/.claude/CLAUDE.md`, or `~/.claude/AGENTS.md` with `--claude-rules-file AGENTS.md` |
 | `--agents` | `~/.agents/skills/` | none | `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md` |
 | `--codex` | as `--agents` | `$CODEX_HOME/hooks/auto-lint.mjs`, merged into `$CODEX_HOME/hooks.json` | as `--agents` |
 | `--antigravity` | `~/.gemini/config/skills/` | `~/.gemini/config/hooks/*.sh`, merged into `~/.gemini/config/hooks.json`; `~/.gemini/config/statusline-command.sh` | `~/.gemini/config/AGENTS.md` |
@@ -97,12 +97,11 @@ one of them.
 
 ## Rules
 
-The generated rules file starts with `rules/AGENTS.md` behind a header that
-marks it as generated, followed by the optional `--rules-overlay FILE`. For
-Claude Code only, the installer also appends `rules/CLAUDE.md` (after
-`rules/AGENTS.md`) and any optional `--claude-rules-overlay FILE` (at the end),
-so Claude-Code-only notes are not sent to Codex, OpenCode, or Antigravity. Edit
-the source files and rerun the installer. Codex and OpenCode cannot include one
+The generated rules file is `rules/AGENTS.md` followed by the optional
+`--rules-overlay FILE`, behind a header that marks it as generated. Edit those
+sources and rerun the installer. Every harness receives the same compiled rules
+(written to `~/.claude/CLAUDE.md` for Claude Code user memory, and `AGENTS.md`
+for Codex, OpenCode, and Antigravity). Codex and OpenCode cannot include one
 file from another, so the installer writes a full copy for each harness instead
 of a link.
 

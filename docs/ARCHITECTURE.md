@@ -7,15 +7,14 @@ reach for each skill, and which hooks and rules run in each harness.
 
 `scripts/install.sh` (`scripts/install.mjs`) is the single entry point that
 symlinks skills, hooks, status lines, and helper scripts, and generates each
-harness's global rules file from `rules/AGENTS.md` (plus `rules/CLAUDE.md` for
-Claude Code and any user overlays).
+harness's global rules file from the single `rules/AGENTS.md` source plus any
+optional `--rules-overlay FILE`.
 
 ```mermaid
 flowchart LR
     subgraph Repo["skills repository"]
         SK["skills/ (23 portable skills)"]
-        RA["rules/AGENTS.md (shared)"]
-        RC["rules/CLAUDE.md (Claude only)"]
+        RA["rules/AGENTS.md (single base)"]
         HK["hooks/ (claude, antigravity, codex)"]
         INT["integrations/ (status lines; OpenDeck installed separately)"]
         SCR["scripts/ (agent-scratch, agent-merge)"]
@@ -23,21 +22,18 @@ flowchart LR
 
     subgraph User["Optional user inputs"]
         SRC["--sources FILE (private + pinned git skills)"]
-        OVL["--rules-overlay FILE (shared personal)"]
-        COVL["--claude-rules-overlay FILE (Claude only)"]
+        OVL["--rules-overlay FILE (personal rules)"]
     end
 
     INST["scripts/install.sh (install.mjs)"]
 
     SK --> INST
     RA --> INST
-    RC --> INST
     HK --> INST
     INT --> INST
     SCR --> INST
     SRC --> INST
     OVL --> INST
-    COVL --> INST
 
     INST -->|--claude| CL["~/.claude/ (skills, hooks, statusline, CLAUDE.md)"]
     INST -->|--agents| AG["~/.agents/skills/, ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md"]
@@ -49,10 +45,10 @@ flowchart LR
 Key boundaries:
 - **Skills are always symlinked, never copied.** Pulling this repository or
   updating a pinned commit in `--sources` updates every harness in place.
-- **Rules are generated files.** Edit `rules/AGENTS.md`, `rules/CLAUDE.md`, or
-  your overlay files and rerun `scripts/install.sh`. Claude Code gets
-  `rules/AGENTS.md` + `rules/CLAUDE.md` + overlays; Codex, OpenCode, and
-  Antigravity get `rules/AGENTS.md` + `--rules-overlay` only.
+- **Rules are generated from one source.** Edit `rules/AGENTS.md` or your
+  `--rules-overlay` file and rerun `scripts/install.sh`. Every harness receives
+  the same generated content (written to `~/.claude/CLAUDE.md` for Claude Code
+  user memory and `AGENTS.md` for Codex, OpenCode, and Antigravity).
 - **Hooks are merged non-destructively.** Existing user hooks and unrelated
   settings stay intact.
 

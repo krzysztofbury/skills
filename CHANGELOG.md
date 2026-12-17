@@ -5,6 +5,23 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [5.0.0] - 2026-12-17
+
+### Removed
+
+- `rules/CLAUDE.md` and `--claude-rules-overlay FILE` in `scripts/install.sh`:
+  consolidated back into a single `rules/AGENTS.md` base and single
+  `--rules-overlay FILE` option so every harness compiles from one source
+  (Claude Code still writes to `~/.claude/CLAUDE.md` by default for user-scope
+  memory).
+
+### Changed
+
+- `rules/AGENTS.md`: folded the auto-mode `\uXXXX` escape rule back into the
+  single rules file and strengthened `Scratch Space & Cleanup` to require every
+  harness to remove temporary Git worktrees (and merged/abandoned branches) it
+  created once a task finishes or is abandoned.
+
 ## [4.31.0] - 2026-12-17
 
 ### Added

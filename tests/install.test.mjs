@@ -263,75 +263,31 @@ test('antigravity links skills into ~/.gemini/config/skills, keeps foreign links
   assert.equal(readFileSync(join(home, '.gemini/config/AGENTS.md'), 'utf8'), 'custom antigravity rules\n');
 });
 
-test('Claude-specific base rules and --claude-rules-overlay apply only to Claude Code', (t) => {
+test('single-source rules/AGENTS.md and --rules-overlay generate identical rules across every harness', (t) => {
   const home = workspace(t);
   const sharedOverlay = join(home, 'personal.md');
-  const claudeOverlay = join(home, 'claude-personal.md');
   writeFileSync(sharedOverlay, '## Personal\n\n- Shared rule.\n');
-  writeFileSync(claudeOverlay, '## Claude Only\n\n- Claude-only personal rule.\n');
 
-  const result = run(
-    home,
-    '--claude',
-    '--agents',
-    '--antigravity',
-    '--rules-overlay',
-    sharedOverlay,
-    '--claude-rules-overlay',
-    claudeOverlay,
-  );
+  const result = run(home, '--claude', '--agents', '--antigravity', '--rules-overlay', sharedOverlay);
   assert.equal(result.status, 0, result.stderr);
 
-  const agentsBase = readFileSync(join(repository, 'rules/AGENTS.md'), 'utf8').trim();
-  const claudeBase = readFileSync(join(repository, 'rules/CLAUDE.md'), 'utf8').trim();
   const claudeGenerated = readFileSync(join(home, '.claude/CLAUDE.md'), 'utf8');
-  assert.match(claudeGenerated, /rules\/CLAUDE\.md/);
-  assert.ok(claudeGenerated.includes(agentsBase), 'Claude rules include rules/AGENTS.md');
-  assert.ok(claudeGenerated.includes(claudeBase), 'Claude rules include rules/CLAUDE.md');
-  assert.ok(claudeGenerated.includes('- Shared rule.'), 'Claude rules include shared overlay');
-  assert.ok(
-    claudeGenerated.indexOf(agentsBase) < claudeGenerated.indexOf(claudeBase),
-    'rules/AGENTS.md precedes rules/CLAUDE.md',
-  );
-  assert.ok(
-    claudeGenerated.indexOf(claudeBase) < claudeGenerated.indexOf('- Shared rule.'),
-    'base rules/CLAUDE.md precedes user overlays',
-  );
-  assert.ok(claudeGenerated.trimEnd().endsWith('- Claude-only personal rule.'), 'Claude rules end with Claude overlay');
-
-  const claudeOnlyHome = workspace(t);
-  assert.equal(run(claudeOnlyHome, '--claude').status, 0);
-  assert.ok(
-    readFileSync(join(claudeOnlyHome, '.claude/CLAUDE.md'), 'utf8').includes(claudeBase),
-    '--claude without --claude-rules-overlay still includes rules/CLAUDE.md',
-  );
-
+  assert.ok(claudeGenerated.includes('- Shared rule.'));
   for (const target of ['.codex/AGENTS.md', '.config/opencode/AGENTS.md', '.gemini/config/AGENTS.md']) {
-    const generated = readFileSync(join(home, target), 'utf8');
-    assert.ok(generated.includes('- Shared rule.'), `${target} includes shared overlay`);
-    assert.equal(generated.includes(claudeBase), false, `${target} excludes rules/CLAUDE.md`);
-    assert.equal(generated.includes('- Claude-only personal rule.'), false, `${target} excludes --claude-rules-overlay`);
+    assert.equal(readFileSync(join(home, target), 'utf8'), claudeGenerated, `${target} matches Claude rules`);
   }
 
   const missingHome = workspace(t);
-  const missing = run(missingHome, '--claude', '--claude-rules-overlay', join(missingHome, 'nope.md'));
+  const missing = run(missingHome, '--claude', '--rules-overlay', join(missingHome, 'nope.md'));
   assert.equal(missing.status, 1);
-  assert.match(missing.stderr, /Claude rules overlay not found/);
-  assert.equal(existsSync(join(missingHome, '.claude/CLAUDE.md')), false, 'nothing written when Claude overlay is missing');
+  assert.match(missing.stderr, /Rules overlay not found/);
+  assert.equal(existsSync(join(missingHome, '.claude/CLAUDE.md')), false);
 
-  const dirOverlay = run(missingHome, '--claude', '--claude-rules-overlay', missingHome);
+  const dirOverlay = run(missingHome, '--claude', '--rules-overlay', missingHome);
   assert.equal(dirOverlay.status, 1);
-  assert.match(dirOverlay.stderr, /Claude rules overlay not found/);
-  assert.equal(existsSync(join(missingHome, '.claude/CLAUDE.md')), false, 'nothing written when Claude overlay is a directory');
+  assert.match(dirOverlay.stderr, /Rules overlay not found/);
+  assert.equal(existsSync(join(missingHome, '.claude/CLAUDE.md')), false);
 
-  const noValue = run(missingHome, '--claude', '--claude-rules-overlay');
-  assert.equal(noValue.status, 2);
-});
-
-test('rules/AGENTS.md keeps Claude-Code-only quirks in rules/CLAUDE.md', () => {
-  const shared = readFileSync(join(repository, 'rules/AGENTS.md'), 'utf8');
-  const claude = readFileSync(join(repository, 'rules/CLAUDE.md'), 'utf8');
-  assert.equal(/Claude Code's/i.test(shared), false, 'rules/AGENTS.md must not carry Claude-Code-only quirks');
-  assert.equal(/code-mode/i.test(shared), false, 'rules/AGENTS.md must not carry Claude Code Mode quirks');
-  assert.match(claude, /Claude Code/);
+  const removedFlag = run(missingHome, '--claude', '--claude-rules-overlay', sharedOverlay);
+  assert.equal(removedFlag.status, 2);
 });

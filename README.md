@@ -9,8 +9,8 @@ Gemini CLI, and Antigravity.
 - `skills/`: portable [Agent Skills](https://agentskills.io/).
 - `hooks/`: optional guard and lint hooks for Claude Code and Antigravity, and
   the Codex patch lint hook. See [hooks/README.md](hooks/README.md).
-- `rules/AGENTS.md` and `rules/CLAUDE.md`: harness-agnostic base rules plus
-  Claude-Code-only rules, compiled into each harness's global rules file.
+- `rules/AGENTS.md`: single harness-agnostic base rules file, compiled into
+  `CLAUDE.md` / `AGENTS.md` for each harness.
 - `integrations/`: the Claude Code and Antigravity CLI status lines and the
   [OpenDeck Agents control surface](integrations/opendeck/README.md).
 - `scripts/`: the installer, `agent-scratch`, a disposable scratch-directory
