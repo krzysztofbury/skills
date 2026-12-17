@@ -41,8 +41,8 @@ OpenCode, Antigravity, and similar). `scripts/install.sh` generates
 - Run a merge, push or other outward command as one plain command with
   literal arguments: read the head SHA in an earlier call and paste in the
   copied output, the copying route of the SHA rule above. Chaining outward
-  commands with `$(...)`, `;` or `&&` defeats permission hooks and safety
-  classifiers, leaving the user to run them by hand.
+  commands with `$(...)`, `;` or `&&` prevents permission hooks and safety
+  classifiers from inspecting them, leaving the user to run them by hand.
 - After merging a pull request that releases nothing, watch `main`'s CI run
   in the background and carry on; report it only if it fails. Before a tag,
   release or deploy, wait on `main`'s run for that exact commit.

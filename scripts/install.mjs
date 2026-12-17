@@ -310,9 +310,9 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   const antigravityConfig = env.ANTIGRAVITY_CONFIG_DIR || join(home, '.gemini/config');
   const cacheRoot = join(env.XDG_CACHE_HOME || join(home, '.cache'), 'agent-skills');
   const overlay = options.overlay ? resolve(expandHome(options.overlay, home)) : null;
-  if (overlay && !existsSync(overlay)) { console.error(`Rules overlay not found: ${overlay}`); return 1; }
+  if (overlay && (!existsSync(overlay) || !statSync(overlay).isFile())) { console.error(`Rules overlay not found: ${overlay}`); return 1; }
   const claudeOverlay = options.claudeOverlay ? resolve(expandHome(options.claudeOverlay, home)) : null;
-  if (claudeOverlay && !existsSync(claudeOverlay)) { console.error(`Claude rules overlay not found: ${claudeOverlay}`); return 1; }
+  if (claudeOverlay && (!existsSync(claudeOverlay) || !statSync(claudeOverlay).isFile())) { console.error(`Claude rules overlay not found: ${claudeOverlay}`); return 1; }
 
   let resolved;
   try {

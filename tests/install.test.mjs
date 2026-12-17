@@ -282,16 +282,29 @@ test('Claude-specific base rules and --claude-rules-overlay apply only to Claude
   );
   assert.equal(result.status, 0, result.stderr);
 
+  const agentsBase = readFileSync(join(repository, 'rules/AGENTS.md'), 'utf8').trim();
   const claudeBase = readFileSync(join(repository, 'rules/CLAUDE.md'), 'utf8').trim();
   const claudeGenerated = readFileSync(join(home, '.claude/CLAUDE.md'), 'utf8');
   assert.match(claudeGenerated, /rules\/CLAUDE\.md/);
+  assert.ok(claudeGenerated.includes(agentsBase), 'Claude rules include rules/AGENTS.md');
   assert.ok(claudeGenerated.includes(claudeBase), 'Claude rules include rules/CLAUDE.md');
   assert.ok(claudeGenerated.includes('- Shared rule.'), 'Claude rules include shared overlay');
+  assert.ok(
+    claudeGenerated.indexOf(agentsBase) < claudeGenerated.indexOf(claudeBase),
+    'rules/AGENTS.md precedes rules/CLAUDE.md',
+  );
   assert.ok(
     claudeGenerated.indexOf(claudeBase) < claudeGenerated.indexOf('- Shared rule.'),
     'base rules/CLAUDE.md precedes user overlays',
   );
   assert.ok(claudeGenerated.trimEnd().endsWith('- Claude-only personal rule.'), 'Claude rules end with Claude overlay');
+
+  const claudeOnlyHome = workspace(t);
+  assert.equal(run(claudeOnlyHome, '--claude').status, 0);
+  assert.ok(
+    readFileSync(join(claudeOnlyHome, '.claude/CLAUDE.md'), 'utf8').includes(claudeBase),
+    '--claude without --claude-rules-overlay still includes rules/CLAUDE.md',
+  );
 
   for (const target of ['.codex/AGENTS.md', '.config/opencode/AGENTS.md', '.gemini/config/AGENTS.md']) {
     const generated = readFileSync(join(home, target), 'utf8');
@@ -305,6 +318,11 @@ test('Claude-specific base rules and --claude-rules-overlay apply only to Claude
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /Claude rules overlay not found/);
   assert.equal(existsSync(join(missingHome, '.claude/CLAUDE.md')), false, 'nothing written when Claude overlay is missing');
+
+  const dirOverlay = run(missingHome, '--claude', '--claude-rules-overlay', missingHome);
+  assert.equal(dirOverlay.status, 1);
+  assert.match(dirOverlay.stderr, /Claude rules overlay not found/);
+  assert.equal(existsSync(join(missingHome, '.claude/CLAUDE.md')), false, 'nothing written when Claude overlay is a directory');
 
   const noValue = run(missingHome, '--claude', '--claude-rules-overlay');
   assert.equal(noValue.status, 2);

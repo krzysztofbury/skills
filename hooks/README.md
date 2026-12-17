@@ -54,6 +54,14 @@ Agent attribution in commits and pull requests is a setting, not a hook:
 Claude Code's `attribution.commit`, `attribution.pr` and
 `attribution.sessionUrl`, and Codex's `commit_attribution`.
 
+- `claude/command-scan.sh` is the shared helper, not a hook. It splits a command
+  into simple commands and words, so rules match programs where they run
+  (`docker rm`, `rg psql`, and `ls ~/.netlify` no longer trigger `rm`, `psql`, or
+  Netlify rules). Words it cannot resolve, such as `$VAR`, `$(...)`, escapes, and
+  brace expansion, cannot use exemptions for recognized commands. Dynamic
+  executable names, aliases, scripts and unrecognized commands can escape
+  classification. These detectors are not an enforcement boundary.
+
 ## Hooks vs Native Harness Safety
 
 Per [SPEC.md](../SPEC.md), prefer a harness setting or native OS sandbox over a
@@ -98,14 +106,6 @@ into one of two categories:
 | `guard-readonly-postgres.sh` | PreToolUse (`onFailure: block`) | Via `command-guard.sh` (fail-open) | None | Deterministic `psql` guard |
 | `guard-dashes.sh` | PreToolUse (`Edit\|Write\|MultiEdit`) | PreToolUse (`edit_file\|write_file`) | None | Hard U+2014/U+2013 block |
 | `auto-lint.sh` / `auto-lint.mjs` | PostToolUse (`Edit\|Write`) | PostToolUse (`edit_file\|write_file`) | PostToolUse (`apply_patch`) | Non-destructive lint check |
-
-- `claude/command-scan.sh` is the shared helper, not a hook. It splits a command
-  into simple commands and words, so rules match programs where they run
-  (`docker rm`, `rg psql`, and `ls ~/.netlify` no longer trigger `rm`, `psql`, or
-  Netlify rules). Words it cannot resolve, such as `$VAR`, `$(...)`, escapes, and
-  brace expansion, cannot use exemptions for recognized commands. Dynamic
-  executable names, aliases, scripts and unrecognized commands can escape
-  classification. These detectors are not an enforcement boundary.
 
 ## Low-friction development
 

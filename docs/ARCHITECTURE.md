@@ -17,7 +17,7 @@ flowchart LR
         RA["rules/AGENTS.md (shared)"]
         RC["rules/CLAUDE.md (Claude only)"]
         HK["hooks/ (claude, antigravity, codex)"]
-        INT["integrations/ (status lines, OpenDeck)"]
+        INT["integrations/ (status lines; OpenDeck installed separately)"]
         SCR["scripts/ (agent-scratch, agent-merge)"]
     end
 
@@ -40,7 +40,8 @@ flowchart LR
     COVL --> INST
 
     INST -->|--claude| CL["~/.claude/ (skills, hooks, statusline, CLAUDE.md)"]
-    INST -->|--agents / --codex| AG["~/.agents/skills/, ~/.codex/ (AGENTS.md, auto-lint), ~/.config/opencode/AGENTS.md"]
+    INST -->|--agents| AG["~/.agents/skills/, ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md"]
+    INST -->|--codex| CX["as --agents + $CODEX_HOME/hooks/auto-lint.mjs"]
     INST -->|--antigravity| AGY["~/.gemini/config/ (skills, hooks, statusline, AGENTS.md)"]
     INST -->|every target| BIN["~/.local/bin/ (agent-scratch, agent-merge)"]
 ```
@@ -63,7 +64,8 @@ job you are doing:
 
 ### 1. Autonomous board and pull request pipeline
 
-These seven role skills work alone or together as a review-gated pipeline:
+These eight role skills (`chief-of-staff` and the seven specialist roles) work
+alone or together as a review-gated pipeline:
 
 | When you need to... | Skill | Invocation | Output / gate |
 | --- | --- | --- | --- |
