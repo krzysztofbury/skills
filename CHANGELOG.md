@@ -5,6 +5,16 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [5.0.1] - 2026-12-18
+
+### Changed
+
+- `chief-of-staff`: an answer in chat to the board's own question about a
+  card is the owner's answer on that card; an option handing it to the chief
+  of staff means investigate and recommend.
+- `rules/AGENTS.md`: where the harness shell merges stderr into stdout, add
+  `2>/dev/null` to a `gh --json` read.
+
 ## [5.0.0] - 2026-12-17
 
 ### Removed

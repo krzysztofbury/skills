@@ -222,8 +222,14 @@ When the owner asks, or once per working session, send at most ten lines:
    in Building or Review for more than a day, and anything Blocked for more
    than a day, once per digest.
 
-The owner answers in the issue or in this chat. Copy an answer into the issue
-or pull request as a comment starting with `Owner:`, then:
+The owner answers in the issue or in this chat. A chat can also carry the
+board's own questions about a card (a Blocked card's 🙋 line sent by an
+unattended pass), and an answer to one of them is the owner's answer on that
+card even though you did not ask it: an option that hands the card to you
+(such as `cos`) means look at it and come back with a recommendation; one
+that says the owner will answer elsewhere needs nothing from you. Copy an
+answer into the issue or pull request as a comment starting with `Owner:`,
+then:
 
 - an escalated pull request the owner approves: back to Review and start
   `approver` again, which treats the owner's comment as the decision;

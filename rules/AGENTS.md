@@ -35,6 +35,8 @@ optional overlay (`--rules-overlay`).
   branch and merging a stale head ships half the work. Read a `gh` result
   from stdout only (`--json` with `--jq`): `gh` prints hints on stderr,
   and parsing the two together breaks a JSON parse or a SHA comparison.
+  Where the harness shell merges stderr into stdout (Claude Code's Code
+  Mode), add `2>/dev/null` to such a read.
   While CI runs, compare each job's elapsed time with its finished
   siblings and report an outlier at once instead of waiting.
 - Run a merge, push or other outward command as one plain command with
