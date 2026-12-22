@@ -5,6 +5,13 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [5.0.2] - 2026-12-22
+
+### Fixed
+
+- `chief-of-staff`: the board table's Building row covers `devops` runs too,
+  as the release steps already did.
+
 ## [5.0.1] - 2026-12-18
 
 ### Changed

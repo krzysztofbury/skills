@@ -33,7 +33,7 @@ make the card move that goes with it once the owner confirms the run started.
 |---|---|---|
 | Backlog | written, not approved | you, from the owner's request |
 | Ready | approved to build | you, only on the owner's go or a `main-red` label |
-| Building | a developer is on it | you, once the runner accepts a developer run |
+| Building | a `developer` or `devops` run is on it | you, once the runner accepts that run |
 | Review | pull request open | you, on `STATUS: READY` |
 | Blocked | waits on the owner | you, on a blocking first line or a 🙋 line the card itself waits on |
 | Done | merged or closed | you, on `APPROVE` and a merged PR; add `check-shipped` when the owner can try it (section 4) |
