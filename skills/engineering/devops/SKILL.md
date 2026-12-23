@@ -26,9 +26,9 @@ request shows each touched job's time before and after (warm and cold
 cache, with run links) and the same test count and matrix values as
 before; a change that drops either says so in its title.
 
-These pull requests are always escalated by the `approver` (CI, deploy and
-infrastructure are on every escalation policy), so say in the pull request
-what the owner should check. Never merge.
+The `approver` escalates these pull requests (CI, deploy and infrastructure
+are on every escalation policy) unless the owner pre-approved the named
+change, so say in the pull request what the owner should check. Never merge.
 
 End with one comment whose first line is exactly `STATUS: READY` or
 `STATUS: BLOCKED`, as the developer does; a blocked one carries State,

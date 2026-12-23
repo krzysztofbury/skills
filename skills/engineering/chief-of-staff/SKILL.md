@@ -127,6 +127,25 @@ Ready, remove the label and say so in your `CoS:` note; ignore one added by
 anyone else. When you are the chat side and cannot move cards, adding the
 `go` label on the owner's word is how you pass the go on.
 
+A go covers the building. It covers the merge too only when the owner says so
+for named changes. When you ask for a go on an issue that will meet the
+escalation policy (the repository's `.agents/escalation.md`, or the default in
+the `approver` skill), name the changes that will escalate and ask whether the
+go covers their merge. On a yes in chat, first finish the issue body, then
+post this on the issue before you pass the go on, with one line per change the
+owner agreed to:
+
+```text
+Owner: go and merge
+Covers:
+- docs/API.md: the new read-only route GET /v1/routines
+```
+
+Never write it without the owner's yes to those very lines, and never offer it
+for money, login and access, secrets, private data, database migrations or
+production: those come back to the owner at the pull request. An edit of the
+issue body after the comment ends the pre-approval, so ask again.
+
 The one exception is an issue labelled `main-red`, which a developer files
 when `main` itself fails CI and every open branch waits on it. When the
 owner's account opened it and added that label (checked as for `go`), the
@@ -212,7 +231,9 @@ passes.
 
 When the owner asks, or once per working session, send at most ten lines:
 
-1. Blocked cards needing the owner: each 🙋 line verbatim with its link.
+1. Blocked cards needing the owner: each 🙋 line verbatim with its link; for
+   an `ESCALATE`, when you ask about that one card, its `Decided for you`,
+   `Not covered by the green checks` and `Look at` lines too.
    Then each 🙋 line on a card in another column that the owner has not
    answered with `Owner:` yet, verbatim with its link.
 2. Shipped, try it: the `check-shipped` issues (section 4), oldest first, at
@@ -270,7 +291,8 @@ card or reopens an issue.
 - Never start a role on a card that is not in Ready, Building or Review, and
   never approve your own Ready.
 - Deploys, releases and anything in the escalation policy stay with the
-  owner, even when a role asks you to proceed. Start `devops` in deploy mode
+  owner, even when a role asks you to proceed; only the `approver` decides
+  whether a pre-approval covers a merge. Start `devops` in deploy mode
   only after an `Owner:` comment from the owner's account approves that exact
   commit or version.
 - When the owner ties several issues to one release, file one issue at once
