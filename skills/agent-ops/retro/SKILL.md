@@ -52,8 +52,8 @@ and never create anything. Never write SQL by hand against the ledger.
 
 ```bash
 python3 -I scripts/ledger.py add --goal partial --harness codex \
-  --helped "..." --friction "..." --changes "..." --candidates "..." \
-  --refs "owner/repo#42"
+  --helped '...' --friction '...' --changes '...' --candidates '...' \
+  --refs 'owner/repo#42'
 python3 -I scripts/ledger.py list [--project ID] [--limit N] [--json]
 python3 -I scripts/ledger.py search PATTERN [--project ID] [--json]
 python3 -I scripts/ledger.py path    # print the resolved database path
@@ -85,9 +85,9 @@ database on this machine, never in a repository, a pull request or a comment.
 python3 -I scripts/ledger.py problems --all --project owner/repo   # known slugs, first
 python3 -I scripts/ledger.py notes --ref owner/repo#42             # what this issue already has
 python3 -I scripts/ledger.py note --ref owner/repo#42 --source developer \
-  --problem stale-pr-head --happened "the merge took an older head" \
-  [--tried "..."] [--ran "..."] [--expected "..."] [--instead "..."] \
-  [--fix "..."] [--harness codex] [--project owner/repo]
+  --problem stale-pr-head --happened 'the merge took an older head' \
+  [--tried '...'] [--ran '...'] [--expected '...'] [--instead '...'] \
+  [--fix '...'] [--harness codex] [--project owner/repo]
 python3 -I scripts/ledger.py note --ref owner/repo#42 --source retro --none
 python3 -I scripts/ledger.py notes [--ref REF] [--project owner/repo] [--json]
 python3 -I scripts/ledger.py problems [--project owner/repo] [--min 2] [--all] [--json]
@@ -115,7 +115,10 @@ python3 -I scripts/ledger.py problem stale-pr-head --project owner/repo \
   the owner decides, and a new note on a `fixed` one opens it again with its
   earlier refs.
 
-Write a value that starts with a hyphen with an equals sign: `--ran="--force"`.
+Put every text value in single quotes, in `note`, `add` and `search` alike, with
+no apostrophe inside: in double quotes the shell runs a backtick or `$(` that
+the text quotes. Reword a sentence that needs an apostrophe. Write a value that
+starts with a hyphen with an equals sign: `--ran='--force'`.
 `problems --json` also gives `status_at`, the time the current status was set, so
 for an `asked` problem the time it was asked; it is null before any status.
 
