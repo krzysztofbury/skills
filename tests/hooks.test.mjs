@@ -181,6 +181,7 @@ test('a configured disposable root that is a symlink is not trusted', t => {
     assert.equal(rm(`${sandbox}/src`, sandbox + end), 'ask', `through a link listed with "${end}"`);
     assert.equal(rm(`${repo}/src`, sandbox + end), 'ask', `the target of a link listed with "${end}"`);
   }
+  assert.equal(rm(`${repo}/src`, join(sandbox, 'src') + '/..'), 'ask', 'the target of a link listed through ".."');
 });
 
 test('ignored build output in the work tree can be removed', t => {

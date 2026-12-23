@@ -26,6 +26,8 @@ claude_hook="${hook_path%/*}/../claude/$target"
 
 input=$(cat)
 artifact_dir=$(jq -r '.artifactDirectoryPath // empty' <<<"$input" 2>/dev/null) || artifact_dir=""
+# Why: -L follows a link that is written with a slash at its end.
+while [[ "$artifact_dir" == */ || "$artifact_dir" == */. ]]; do artifact_dir=${artifact_dir%.}; artifact_dir=${artifact_dir%/}; done
 if [[ "$artifact_dir" == /* && "$artifact_dir" != *:* && "$artifact_dir" != *$'\n'* ]] \
   && [[ -d "$artifact_dir" && ! -L "$artifact_dir" && -O "$artifact_dir" ]]; then
   scratch_dir="${artifact_dir%/}/scratch"

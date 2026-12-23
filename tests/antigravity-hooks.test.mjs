@@ -137,13 +137,15 @@ test('command-guard treats artifactDirectoryPath/scratch as a disposable root fo
   // Symlinked artifactDirectoryPath or paths with colons must not be trusted.
   const linkedParent = join(dir, 'brain/conv-3-link');
   symlinkSync(artifactDir, linkedParent);
-  const blockSymlinkParent = runBash(guard, ['block-dangerous.sh'], {
-    toolCall: { id: 't4', name: 'run_command', args: { CommandLine: `rm -f "${join(linkedParent, 'scratch/pr-body.md')}"` } },
-    cwd: dir,
-    conversationId: 'conv-3',
-    artifactDirectoryPath: linkedParent,
-  }, cleanEnv);
-  assert.equal(blockSymlinkParent.decision, 'force_ask');
+  for (const end of ['', '/', '/.']) {
+    const blockSymlinkParent = runBash(guard, ['block-dangerous.sh'], {
+      toolCall: { id: 't4', name: 'run_command', args: { CommandLine: `rm -f "${join(linkedParent, 'scratch/pr-body.md')}"` } },
+      cwd: dir,
+      conversationId: 'conv-3',
+      artifactDirectoryPath: linkedParent + end,
+    }, cleanEnv);
+    assert.equal(blockSymlinkParent.decision, 'force_ask', `a linked artifact directory written with "${end}"`);
+  }
 
   const colonArtifact = join(dir, 'brain/a:b');
   mkdirSync(join(colonArtifact, 'scratch'), { recursive: true });
