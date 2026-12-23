@@ -765,7 +765,9 @@ cs__init_roots() {
   fi
   IFS=: read -ra extra <<< "${CLAUDE_HOOK_DISPOSABLE_ROOTS:-}"
   for dir in ${extra[@]+"${extra[@]}"}; do
-    [[ "$dir" == /* && -d "$dir" ]] && cs__add_root "$dir"
+    # Why: a scratch folder replaced by a link would make its target disposable.
+    while [[ "$dir" == */ || "$dir" == */. ]]; do dir=${dir%.}; dir=${dir%/}; done
+    [[ "$dir" == /* && "$dir/" != */../* && -d "$dir" && ! -L "$dir" ]] && cs__add_root "$dir"
   done
   return 0
 }

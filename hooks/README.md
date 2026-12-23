@@ -115,19 +115,19 @@ The guards cover known command patterns with the following quiet paths:
   inside a disposable root: the current Claude Code session's temporary
   directory (`<tmp>/claude-<uid>/<project>/<session_id>/`, matched by the hook
   payload's `session_id`) or a directory listed in `CLAUDE_HOOK_DISPOSABLE_ROOTS`
-  (colon-separated absolute paths; `/`, `/tmp`, and `$HOME` themselves are
-  refused). `rm` also passes for build and cache output inside the current Git
-  work tree (`node_modules`, `dist`, `build`, `target`, `__pycache__`, `*.pyc`,
-  tool caches) when Git reports the path as ignored, which it does not for a
-  directory that still holds tracked files. `find -delete` outside owned scratch
-  asks even for artifact-like names: a predicate does not prove ownership.
-  `sudo`, `xargs`, `find -exec rm`,
-  `docker exec`, `ssh`, `..`, and unresolved paths always ask. An operand
-  `"$NAME"`, `"${NAME:?}"` or `"$NAME/literal"` resolves when NAME is set once,
-  at the top level, before the `rm`, from `$(mktemp ...)` or a disposable
-  literal path; a suffix after a mktemp variable needs `&&` or `${NAME:?}`.
-  Unquoted expansions resolve only for literal paths in commands that leave
-  `IFS` alone.
+  (colon-separated absolute paths; `/`, `/tmp`, `$HOME` themselves, a path with
+  a `..` and one whose last component is a symlink are refused). `rm` also
+  passes for build and cache output inside the current Git work tree
+  (`node_modules`, `dist`, `build`, `target`, `__pycache__`, `*.pyc`, tool
+  caches) when Git reports the path as ignored, which it does not for a
+  directory that still holds tracked files. `find -delete` outside owned
+  scratch asks even for artifact-like names: a predicate does not prove
+  ownership. `sudo`, `xargs`, `find -exec rm`, `docker exec`, `ssh`, `..`, and
+  unresolved paths always ask. An operand `"$NAME"`, `"${NAME:?}"` or
+  `"$NAME/literal"` resolves when NAME is set once, at the top level, before
+  the `rm`, from `$(mktemp ...)` or a disposable literal path; a suffix after a
+  mktemp variable needs `&&` or `${NAME:?}`. Unquoted expansions resolve only
+  for literal paths in commands that leave `IFS` alone.
 - A `cd` that opens the command, at the top level, to a literal existing
   directory (absolute, `./`, `../` or `~/`) sets the working directory for the
   rest of it. Any other `cd`, `pushd` or `popd` leaves it unresolved. A command

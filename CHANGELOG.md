@@ -5,6 +5,18 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [6.0.0] - 2026-12-23
+
+### Security
+
+- `block-dangerous.sh`: a directory in `CLAUDE_HOOK_DISPOSABLE_ROOTS` that is a
+  symlink no longer counts as disposable, so a scratch folder replaced by a
+  link does not open the link's target to `rm -rf` without a question. An entry
+  with a `..` no longer counts either. If you list one of these on purpose, list
+  the real directory instead.
+- `antigravity/command-guard.sh`: an artifact directory that is a symlink is
+  refused also when its path ends in a slash.
+
 ## [5.4.1] - 2026-12-23
 
 ### Security
