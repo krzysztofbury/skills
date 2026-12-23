@@ -5,6 +5,15 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [6.0.0] - 2026-12-23
+
+### Security
+
+- `block-dangerous.sh`: a directory in `CLAUDE_HOOK_DISPOSABLE_ROOTS` that is a
+  symlink no longer counts as disposable, so a scratch folder replaced by a
+  link does not open the link's target to `rm -rf` without a question. If you
+  list a symlink there on purpose, list the directory it points to instead.
+
 ## [5.4.1] - 2026-12-23
 
 ### Security

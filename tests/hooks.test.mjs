@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,6 +167,20 @@ test('configured disposable roots are honored but shared roots are not', t => {
   mkdirSync(join(base, 'sandbox'));
   assert.equal(run('block-dangerous', `rm -rf ${base}/sandbox/out`, { env: { CLAUDE_HOOK_DISPOSABLE_ROOTS: join(base, 'sandbox') } }), undefined);
   assert.equal(run('block-dangerous', 'rm -rf /tmp/example', { env: { CLAUDE_HOOK_DISPOSABLE_ROOTS: '/tmp' } }), 'ask');
+});
+
+test('a configured disposable root that is a symlink is not trusted', t => {
+  const { base, repo, run } = fixture(t);
+  const sandbox = join(base, 'sandbox');
+  const rm = (target, listed) => run('block-dangerous', `rm -rf ${target}`, { env: { CLAUDE_HOOK_DISPOSABLE_ROOTS: listed } });
+  mkdirSync(sandbox);
+  for (const end of ['', '/', '/.', '//']) assert.equal(rm(`${sandbox}/out`, sandbox + end), undefined, `a real directory listed with "${end}"`);
+  rmSync(sandbox, { recursive: true });
+  symlinkSync(repo, sandbox);
+  for (const end of ['', '/', '/.', '//', '/./']) {
+    assert.equal(rm(`${sandbox}/src`, sandbox + end), 'ask', `through a link listed with "${end}"`);
+    assert.equal(rm(`${repo}/src`, sandbox + end), 'ask', `the target of a link listed with "${end}"`);
+  }
 });
 
 test('ignored build output in the work tree can be removed', t => {

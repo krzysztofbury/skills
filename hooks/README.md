@@ -115,9 +115,9 @@ The guards cover known command patterns with the following quiet paths:
   inside a disposable root: the current Claude Code session's temporary
   directory (`<tmp>/claude-<uid>/<project>/<session_id>/`, matched by the hook
   payload's `session_id`) or a directory listed in `CLAUDE_HOOK_DISPOSABLE_ROOTS`
-  (colon-separated absolute paths; `/`, `/tmp`, and `$HOME` themselves are
-  refused). `rm` also passes for build and cache output inside the current Git
-  work tree (`node_modules`, `dist`, `build`, `target`, `__pycache__`, `*.pyc`,
+  (colon-separated absolute paths; `/`, `/tmp`, `$HOME` themselves and a path
+  whose last component is a symlink are refused). `rm` also passes for build and
+  cache output inside the current Git work tree (`node_modules`, `dist`, `build`, `target`, `__pycache__`, `*.pyc`,
   tool caches) when Git reports the path as ignored, which it does not for a
   directory that still holds tracked files. `find -delete` outside owned scratch
   asks even for artifact-like names: a predicate does not prove ownership.
