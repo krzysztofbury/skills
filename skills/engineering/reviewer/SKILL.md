@@ -10,6 +10,9 @@ not decide whether the owner must see it; the `approver` does that after all
 reviews pass. Review in a fresh session, not the one that wrote the change; a
 writer reviewing its own work misses the same things twice.
 
+Never start a comment with `Owner:`: only the owner, or the chief of staff
+copying the owner's own answer, does.
+
 ## Review
 
 - Read the linked issue, then the full diff. Judge the change against the

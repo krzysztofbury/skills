@@ -5,6 +5,27 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [5.1.0] - 2026-12-23
+
+### Added
+
+- `approver`: the owner's go on an issue can cover the merge too, through an
+  `Owner: go and merge` comment that lists the changes it covers. Money, login
+  and access, secrets, private data, database migrations and production always
+  stay the owner's.
+- `chief-of-staff`: when it asks for a go, it names the changes that will
+  escalate and records what the owner pre-approves.
+
+### Changed
+
+- `approver`: three cases no longer escalate, also where a repository policy
+  lists the path: an audit baseline that only goes down, document wording the
+  owner settled in the issue, and an approved head that only had `main` merged
+  in since. A repository policy can turn the first two off.
+- `approver`: an escalation says what was decided for the owner, what the green
+  checks did not cover and what to look at.
+- The role skills say that no role writes an `Owner:` comment.
+
 ## [5.0.2] - 2026-12-22
 
 ### Fixed
