@@ -57,7 +57,9 @@ narrows or withdraws an earlier one wins. Never start a comment with `Owner:`
 yourself.
 
 **Approval of this head.** An `Owner:` comment that approves this pull request
-at its current head settles any escalation item it names.
+at its current head settles the escalation items it names. One that names none,
+such as `Owner: approve <full head SHA>`, settles those the `ESCALATE` comment
+for that SHA put to the owner.
 
 **Approval of an earlier head** still counts, as if it named the current one,
 when the comment holds that head's full SHA, only `main` was merged into the
@@ -235,8 +237,10 @@ each issue goal as met or not met with how you know (for `UPDATE`, what
   Look at: <the one to three files, pages or lines that carry the decision>
   ```
 
-  When the decision is the merge, end the 🙋 line with the reply to paste:
-  `Owner: approve <full head SHA>`. Take the second line from `Decisions`, `Deviations` and your own reading of
+  Name every escalation item the diff matches: an approval settles only what
+  you put to the owner. When the decision is the merge, end the 🙋 line with
+  the reply to paste: `Owner: approve <full head SHA>`. Take the second line
+  from `Decisions`, `Deviations` and your own reading of
   the diff, not only from what the pull request admits. On a repeated
   escalation, say in the 🙋 line what changed since the last one. When
   `agent-merge` stopped, its stop line comes first, then these four. Do not
