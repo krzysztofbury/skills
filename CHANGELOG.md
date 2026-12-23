@@ -5,6 +5,13 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [5.4.1] - 2026-12-23
+
+### Security
+
+- `retro`: the ledger examples put text in single quotes, and the skill says
+  why. In double quotes, a command quoted in a note would run in the shell.
+
 ## [5.4.0] - 2026-12-23
 
 ### Added
