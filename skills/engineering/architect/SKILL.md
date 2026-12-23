@@ -47,6 +47,24 @@ Settle each one from the code, or carry it
 as an assumption in the decision record; block only on what belongs to the
 owner.
 
+Then decide how the plan is proven, with the `test-audit` skill's
+`references/test-methods.md` when it is installed, and say so in the decision
+record:
+
+- **A formal model** when several actors change the same state, the order can go
+  wrong and a mistake is costly (payments, locks, retries, sync, queues).
+  Write the rules it must keep in plain English in the decision record; the
+  model is part of the child that builds the protocol, or a child before it.
+  The child that adds the project's first model names the checker script and
+  its CI step in its goal, since a developer edits CI only when the issue says
+  so.
+  When you decide against one for such a design, say why.
+- **Protected acceptance tests** when the outcome can be fixed before the code
+  and a wrong result is costly: the first child adds only those tests, and the
+  implementing children are blocked by it.
+- **Old against new** on the same inputs when the plan replaces something whose
+  behavior should stay.
+
 Pick the process pattern that fits (see the chief of staff's
 `references/intent-patterns.md`); use both when the issue needs both, choice
 first:

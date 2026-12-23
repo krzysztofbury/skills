@@ -34,7 +34,27 @@ copying the owner's own answer, does.
   pass it: an off-by-one, the narrowest width, the empty or longest input,
   the other platform. A test that cannot tell the change from that version
   is a finding; name the case it misses. When you find a bug the tests did
-  not catch, the finding names the test that would have.
+  not catch, the finding names the test that would have. Two kinds cannot go
+  red on `main` in the usual way: a change that only adds protected acceptance
+  tests shows their intended failure and the green run with the marks, and a
+  property that already holds on `main` shows red against a version broken on
+  purpose.
+- Look for tests weakened to make the change pass: deleted, skipped, loosened,
+  marked as expected to fail, a regenerated snapshot, a mock in place of the
+  part that failed, fewer generated cases, a removed or relaxed rule in a
+  formal model. Each one is a finding unless the issue asks for that behavior
+  and the pull request names it, or a `test-audit` deletes a stale test with
+  its reason, or an old-against-new comparison ends as planned. While the issue that protected acceptance tests name is open, an
+  implementing change may only remove their expected-failure marks (and an
+  import only the mark used); a listed test that still carries its mark is a
+  finding, since the work is not done. The kinds and the exceptions are in the
+  `test-audit` skill's `references/test-methods.md`.
+- When the change adds or edits a formal model, read its rules in plain English
+  against the plan, and ask for the recorded proof that the checker fails on a
+  design broken on purpose. A passing model is no evidence about the code: the
+  same rules need tests or assertions there.
+- When the change replaces a system whose behavior should stay, ask for the
+  comparison of old and new on the same inputs, with every difference explained.
 - A CI change that removes test runs or matrix cells must list the test
   count and every matrix value before and after. A value or a test that
   silently stops running is a finding, however much time it saves.

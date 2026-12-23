@@ -5,6 +5,23 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [5.3.0] - 2026-12-23
+
+### Added
+
+- `test-audit`: `references/test-methods.md`, which method fits which risk:
+  property-based tests with at least two properties, old against new on the
+  same inputs, protected acceptance tests, and small formal models (TLA+), plus
+  how to treat flaky tests and what counts as a weakened test.
+- `architect`: decides whether a design needs a formal model, protected
+  acceptance tests or a comparison with the old version, and states the
+  model's rules in plain English.
+- `developer`: never weakens a test to pass, leaves protected acceptance tests
+  alone, updates a model with its protocol, and treats a flaky test as a bug.
+- `reviewer`: looks for weakened tests, and asks for proof that a model's
+  checker fails on a design broken on purpose.
+- `approver`: names a check that only went green after an unexplained rerun.
+
 ## [5.2.0] - 2026-12-23
 
 ### Added
