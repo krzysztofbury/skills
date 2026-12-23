@@ -55,6 +55,9 @@ record:
   wrong and a mistake is costly (payments, locks, retries, sync, queues).
   Write the rules it must keep in plain English in the decision record; the
   model is part of the child that builds the protocol, or a child before it.
+  The child that adds the project's first model names the checker script and
+  its CI step in its goal, since a developer edits CI only when the issue says
+  so.
   When you decide against one for such a design, say why.
 - **Protected acceptance tests** when the outcome can be fixed before the code
   and a wrong result is costly: the first child adds only those tests, and the

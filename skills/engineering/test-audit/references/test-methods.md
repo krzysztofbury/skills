@@ -26,6 +26,8 @@ Write down what must always be true and let the tool generate the inputs.
   its logic.
 - Generate the inputs that matter (empty, longest, duplicate, other scripts,
   boundary dates), and check that the filter does not throw most of them away.
+- A property that already holds on `main` cannot go red there. Show it red
+  against a version broken on purpose, and say what you broke.
 - When a property fails, keep the smallest failing input as an ordinary test
   next to it. Keep the seed in the failure output so that the run can be
   repeated, and bound the number of cases so that the suite stays fast.
@@ -59,8 +61,10 @@ product. Do not rerun it until it is green, raise a timeout blindly, or skip it.
   Rule out the race before you blame the test.
 - Prove the fix by running the test many times, in parallel and under load, and
   say how many.
-- A flaky test outside your change gets its own issue, with the failing run
-  linked. It does not get skipped in yours.
+- A flaky test that your change neither touches nor affects gets its own issue:
+  find it or file it, and link it and the failing run in your pull request. Then
+  rerun the failed job once. If it fails again, your work is blocked by that
+  issue. Do not skip the test in your change.
 
 ## Weakened tests
 
@@ -75,6 +79,10 @@ tests, unless the issue asks for the changed behavior:
 - fewer generated cases, a removed property, a removed or relaxed rule in a
   model.
 
+Not weakened: a stale test that a `test-audit` deletes with its category and
+reason, the planned end of an old-against-new comparison, and the expected
+failures in the change that adds protected acceptance tests.
+
 When behavior changes on purpose, the test changes with it, and the pull
 request names each such test, the old and the new expectation, and the line in
 the issue that asks for it.
@@ -86,14 +94,30 @@ a user or a caller would see it. Keep the set small enough to read in full.
 
 1. One change adds only these tests, in a folder of their own (for example
    `tests/acceptance/`), marked as a strict expected failure that names the
-   issue. Strict means that the run fails as soon as the test passes. The pull
-   request shows each one failing for the intended reason.
+   issue whose implementation will satisfy them (the parent issue when several
+   children do). Strict means that the run fails as soon as the test passes. The
+   pull request shows each one failing for the intended reason; that failure
+   and the green run with the marks are its proof.
 2. That change is reviewed and merged before the implementation starts.
-3. The implementing change removes the expected-failure mark and edits nothing
-   else in that folder. When a test itself is wrong, stop and say so: it is
-   corrected in a change of its own, with its own review.
-4. The reviewer reads `git diff <base>...<head> -- <that folder>`: only removed
-   marks may show there.
+3. The implementing pull request lists the tests its issue must satisfy and
+   removes all their marks, with an import only the mark used. It edits nothing
+   else in them. A mark that stays means the work is not done, however green the
+   run is. When a test itself is wrong, stop and say so: it is corrected in a
+   change of its own, with its own review.
+4. The reviewer reads `git diff <base>...<head> -- <that folder>`: only those
+   removals may show, and no listed test may still carry its mark. The list must
+   fit the issue: a pull request that closes the issue the marks name leaves
+   none of them.
+
+The protection ends when the issue the marks name is closed. From then on they
+are ordinary tests, and a later issue that changes the behavior changes them
+like any other.
+
+In pytest: `@pytest.mark.xfail(strict=True, raises=AssertionError,
+reason="#42")`. Name the expected exception, or a typo counts as the expected
+failure too. Import code that does not exist yet inside the test and turn the
+`ImportError` into a failed assertion, since a missing import at the top of the
+file breaks the whole run. Never use `run=False`: the test then never runs.
 
 A rule in a prompt can be missed. Where the project can enforce it (a deny rule
 for the folder in the harness, a code owner, a CI check), prefer that.
@@ -113,12 +137,15 @@ sync and queues; an ordinary feature does not need it.
 3. **Break it on purpose.** Remove a guard from the design and check that the
    checker reports a violation, once for each rule. A rule no broken design
    violates proves nothing. Record what you removed and what was reported.
-4. **Reproduce a counterexample in the real code** with a failing test before
-   you fix anything. It may show a mistake in the model instead.
+4. **Follow up each counterexample.** When the code exists, reproduce it there
+   with a failing test before you fix anything; it may show a mistake in the
+   model instead. Before the code exists, correct the design and record the
+   counterexample in the pull request.
 5. **Carry the rules into the code.** A passing model says nothing about the
    code. Put the same rules into property-based tests or assertions.
 6. **Keep them together.** A change to a modelled protocol changes its model in
-   the same pull request, and the check runs in CI.
+   the same pull request, and the check runs in CI. The issue that asks for the
+   first model names that CI step and the script.
 
 Run the checker through one script in the project: a pinned version, its
 checksum verified before every run, a memory limit, and a non-zero exit when a
