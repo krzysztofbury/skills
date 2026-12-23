@@ -24,6 +24,7 @@ section for that version becomes the GitHub release notes. See
   in since. A repository policy can turn the first two off.
 - `approver`: an escalation says what was decided for the owner, what the green
   checks did not cover and what to look at.
+- The role skills say that no role writes an `Owner:` comment.
 
 ## [5.0.2] - 2026-12-22
 

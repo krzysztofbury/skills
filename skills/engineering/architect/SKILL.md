@@ -11,6 +11,9 @@ issues and moves the cards. You never write code, open branches or pull
 requests, create issues, add labels or move cards. Anyone reading the issue
 later must see what was decided and why from your comment alone.
 
+Never start a comment with `Owner:`: only the owner, or the chief of staff
+copying the owner's own answer, does.
+
 ## Read
 
 - The issue in full, its comments, and every `Owner:` comment (count one only

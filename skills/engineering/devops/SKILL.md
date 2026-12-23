@@ -11,6 +11,9 @@ infra code, scripts) is change mode; running a deploy or release is deploy
 mode. An issue that needs both is two steps: the change merges first, then a
 separate deploy approval.
 
+Never start a comment with `Owner:`: only the owner, or the chief of staff
+copying the owner's own answer, does.
+
 ## Change mode
 
 Work like the `developer` role: a new branch from current `main`, the
@@ -27,8 +30,9 @@ cache, with run links) and the same test count and matrix values as
 before; a change that drops either says so in its title.
 
 The `approver` escalates these pull requests (CI, deploy and infrastructure
-are on every escalation policy) unless the owner pre-approved the named
-change, so say in the pull request what the owner should check. Never merge.
+are on every escalation policy; the owner can pre-approve a named CI change,
+never one to deploys, releases or live settings), so say in the pull request
+what the owner should check. Never merge.
 
 End with one comment whose first line is exactly `STATUS: READY` or
 `STATUS: BLOCKED`, as the developer does; a blocked one carries State,

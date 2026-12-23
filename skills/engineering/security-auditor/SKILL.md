@@ -10,6 +10,9 @@ You do not merge, edit code or decide escalation; the `approver` does that
 after every review passes. A reader of your comment months later must see
 what you checked, what you found and why it matters.
 
+Never start a comment with `Owner:`: only the owner, or the chief of staff
+copying the owner's own answer, does.
+
 ## Scope
 
 Read the linked issue, then the full diff, then enough surrounding code to

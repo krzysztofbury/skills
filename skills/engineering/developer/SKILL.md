@@ -10,6 +10,9 @@ for, not only the literal example in it, and do not redesign beyond it. The
 owner is not watching; your pull request and issue comments are the only
 report they will read.
 
+Never start a comment with `Owner:`: only the owner, or the chief of staff
+copying the owner's own answer, does.
+
 ## Before editing
 
 - Read the issue in full. A good issue states the intent, not the steps:

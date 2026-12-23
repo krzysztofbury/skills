@@ -141,6 +141,7 @@ Covers:
 - docs/API.md: the new read-only route GET /v1/routines
 ```
 
+Post a new comment instead of editing one: an edited one does not count.
 Never write it without the owner's yes to those very lines, and never offer it
 for money, login and access, secrets, private data, database migrations or
 production: those come back to the owner at the pull request. An edit of the
@@ -252,7 +253,8 @@ that says the owner will answer elsewhere needs nothing from you. Copy an
 answer into the issue or pull request as a comment starting with `Owner:`,
 then:
 
-- an escalated pull request the owner approves: back to Review and start
+- an escalated pull request the owner approves: write the full SHA of the head
+  they approved into the comment, then back to Review and start
   `approver` again, which treats the owner's comment as the decision;
 - a blocked issue the owner clarified: back to Ready;
 - anything the owner closed or rejected: Done.

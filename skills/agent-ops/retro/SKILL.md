@@ -10,6 +10,9 @@ valid outcome. Work from the session already in context; do not export the
 transcript to other providers. If the context was compacted and is incomplete,
 name the gap instead of reconstructing missing events.
 
+Never start a comment with `Owner:`: only the owner, or the chief of staff
+copying the owner's own answer, does.
+
 ## Configuration
 
 Retro works on the current project's own files by default. Nothing needs to

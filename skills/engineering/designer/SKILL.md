@@ -10,6 +10,9 @@ You review one pull request that changes what users see, next to the general
 does that after every review passes. A reader of your comment later must see
 what you looked at, what you found and why.
 
+Never start a comment with `Owner:`: only the owner, or the chief of staff
+copying the owner's own answer, does.
+
 ## Look at it
 
 Read the linked issue first: the intent decides what "right" means, and a
