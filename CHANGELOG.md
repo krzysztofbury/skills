@@ -5,6 +5,29 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [5.2.0] - 2026-12-23
+
+### Added
+
+- `retro`: notes. `scripts/ledger.py note` records a problem that got in the
+  way of an issue (`owner/repo#N`) or of work without one
+  (`owner/repo@short-label`), in a private SQLite file outside every
+  repository; `RETRO_NOTES` moves it. `notes` lists them, `problems` counts
+  the distinct refs behind each problem, and `problem` records whether it was
+  asked, accepted, rejected or fixed.
+- The role skills note a problem that cost real time, when `retro` is
+  installed.
+
+### Changed
+
+- `retro`: an unattended run only takes notes and ends with `RETRO: DONE`. It
+  no longer comments on the issue or opens a pull request. A retro called by
+  hand works as before, including its `.agents/retro.jsonl` entries.
+- `chief-of-staff`: the runner starts the retro as its own step; a repeated
+  problem the owner accepts becomes an issue through intake.
+- `retro`: a new SQLite ledger is readable by its owner only. A note written
+  into an existing database restricts that file to its owner too.
+
 ## [5.1.0] - 2026-12-23
 
 ### Added

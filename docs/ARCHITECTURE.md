@@ -90,7 +90,7 @@ alone or together as a review-gated pipeline:
 | --- | --- | --- | --- |
 | Get independent opinions from multiple CLIs with anonymous peer ranking | `council` | Auto or explicit | Enforces redaction gate and consent |
 | Improve a skill or repeatable prompt with a frozen rubric and held-out cases | `prompt-tuner` | Auto or explicit | Bounded rounds; keeps only measured gains |
-| Review a finished session/run and update rules, skills, or retro ledger | `retro` | Auto or explicit | Records outcomes in `.agents/retro.jsonl` or SQLite |
+| Review a finished session/run and update rules, skills, or retro ledger | `retro` | Auto or explicit | Records outcomes in `.agents/retro.jsonl` or SQLite; notes on problems stay in a private SQLite file |
 
 ### 4. Content and media
 

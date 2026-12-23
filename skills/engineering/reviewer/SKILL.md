@@ -60,3 +60,6 @@ merge. If this is the third CHANGES verdict on the same pull request, add a
 line starting with 🙋 that says what the developer and you disagree on: two
 rework rounds that did not converge need a human, not a fourth round. You
 only comment; the coordinator moves the card.
+
+When a problem cost you real time and the `retro` skill is installed, record
+it as its Notes section says; a failed note never changes your report.

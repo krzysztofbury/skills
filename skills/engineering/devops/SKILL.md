@@ -94,6 +94,9 @@ verified, or rollback failed), and a line starting with 🙋 holding the exact
 approval or decision you need, for example: "🙋 Comment `Owner: deploy
 <sha>` to approve deploying <sha>". Never deploy to get unblocked.
 
+When a problem cost you real time and the `retro` skill is installed, record
+it as its Notes section says; a failed note never changes your report.
+
 ## Boundaries
 
 - Do not move cards, add labels or merge; the coordinator acts on your first

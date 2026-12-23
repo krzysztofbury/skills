@@ -99,3 +99,6 @@ check was not possible and you found nothing to fix, give PASS but write in
 human look before merge. On the third CHANGES verdict for the same pull
 request, add a line starting with 🙋 that names the disagreement. You only
 comment; the coordinator moves the card.
+
+When a problem cost you real time and the `retro` skill is installed, record
+it as its Notes section says; a failed note never changes your report.

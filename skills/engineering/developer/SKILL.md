@@ -164,6 +164,9 @@ no conflicts: merge `main` into the branch by hand, resolve each conflict,
 the checks and push it as a new commit, never by rebasing or force-pushing.
 Then report again.
 
+When a problem cost you real time and the `retro` skill is installed, record
+it as its Notes section says; a failed note never changes your report.
+
 ## Blocked
 
 Stop instead of guessing when a decision belongs to the owner, a dependency is

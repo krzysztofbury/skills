@@ -248,3 +248,6 @@ each issue goal as met or not met with how you know (for `UPDATE`, what
   from your first line.
 - UPDATE: do not merge; the coordinator sends the branch back to the
   developer from your first line.
+
+When a problem cost you real time and the `retro` skill is installed, record
+it as its Notes section says; a failed note never changes your report.
