@@ -41,10 +41,11 @@ change adds. Break the conditions yourself before a reviewer does.
 1. **Work in a scratch copy** with its own install of the dependencies, so that
    no broken line can reach a commit. Delete the copy at the end.
 2. **Prove the setup first.** The unbroken tests pass there: with one test
-   already failing, every break looks caught. Then make one break that must
-   fail. If it does not, the tests load the code from somewhere else (an
-   editable install of the original, a cached build), and every later break
-   would look unnoticed. When you cannot get both, do not count any break; say
+   already failing, every break looks caught. Then raise an error at the
+   top of a changed function that a test calls. If the tests still pass, they
+   load the code from somewhere else (an editable install of the original, a
+   cached build), and every later break would look unnoticed. This one only
+   proves the setup; it does not count as a break. When you cannot get both, do not count any break; say
    why in the pull request.
 3. **Keep a break harmless.** A scratch copy isolates the files, not a database,
    the network, your home directory or an account. Run breaks only against

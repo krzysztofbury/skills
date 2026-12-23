@@ -41,7 +41,7 @@ copying the owner's own answer, does.
   an edited condition) shows red against a version broken on purpose. The
   developer breaks each condition the change adds or edits and lists the
   results; a break listed as needing no test is a finding only when you can name
-  the behavior a test should pin.
+  the behavior a test should pin, and that test would not be a Coverage Assert.
 - Look for tests weakened to make the change pass: deleted, skipped, loosened,
   marked as expected to fail, a regenerated snapshot, a mock in place of the
   part that failed, fewer generated cases, a removed or relaxed rule in a
