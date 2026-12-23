@@ -119,6 +119,13 @@ could have found:
   the inputs a reviewer would pick (each boundary in your code, the
   empty, the duplicate, the hostile), and add a test for every one that
   bites.
+- Break each condition your change adds or edits (a comparison, a boundary, a
+  guard, a filter, an "and" or "or"), one at a time in a scratch copy, and
+  run the tests that cover it: one must fail. A break that no test notices is
+  a missing test, unless the broken version behaves the same. List in the pull
+  request what you broke and which test caught it. The method, and what does
+  not count as caught, is in the `test-audit` skill's
+  `references/test-methods.md`.
 - Read your final diff as the `reviewer` would, and as the
   `security-auditor` would when the change touches what that skill
   covers; fix every finding before you hand over.

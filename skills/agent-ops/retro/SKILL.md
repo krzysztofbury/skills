@@ -131,6 +131,7 @@ Changes land in the project that the session worked on:
 - specification and docs: `SPEC.md`, `README`, `docs/`;
 - project skills and checklists, for example `skills/`, `.claude/skills/`,
   `.agents/skills/`;
+- automatic checks: the project's lint configuration and its tests;
 - the escalation policy `.agents/escalation.md` used by the `approver` role:
   add what should have reached the owner, relax what the owner keeps waving
   through;
@@ -148,7 +149,8 @@ generated or installed from another source, change the source and say so.
 2. **Sort** each supported finding into one bucket:
    - (a) change an existing skill or checklist, with a concrete edit;
    - (b) candidate for a new skill or checklist;
-   - (c) harness configuration: `AGENTS.md`, `CLAUDE.md`, hooks, permissions;
+   - (c) checks and harness configuration: lint rules, tests, hooks,
+     permissions, `AGENTS.md`, `CLAUDE.md`;
    - (d) durable knowledge about the project or domain.
 3. **Show** one compact table: finding | bucket | proposed change | target
    file. Skip empty buckets. Include removal or narrowing of rules when
@@ -192,6 +194,21 @@ first occurrence is recorded as a candidate in `--candidates` with its count.
 A second occurrence justifies creating it. An empty or missing ledger is not
 evidence that a pattern never happened. Prefer fixing an existing workflow or
 removing dead instructions over adding a parallel one for a one-off problem.
+
+## A check before a rule
+
+When a problem repeats, first look for a check that catches it without anyone
+remembering it: a lint rule, a test, a type, or a hook. Propose a written rule
+only when no check can see the problem, or when the check would cost more than
+the problem does, and say which of the two it is. A rule works only when an
+agent reads it and follows it; a check works every time it runs.
+
+- Show that the check fails on the case that happened and passes on the
+  corrected one.
+- Prefer a check the project already runs over a new tool.
+- When the check replaces a written rule, propose retiring that rule too.
+
+In a note, name such a check in `--fix` when you see one.
 
 ## Rule retirement review
 

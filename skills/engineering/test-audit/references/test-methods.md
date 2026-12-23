@@ -11,6 +11,7 @@ the project already has.
 | Old against new | a system, module or algorithm is replaced and its behavior should stay the same |
 | Protected acceptance tests | the outcome can be fixed before the code, and a wrong result is costly |
 | A formal model | several actors change the same state, the order can go wrong, and a mistake is costly |
+| Breaking changed conditions | a change adds or edits a condition: a comparison, a boundary, a guard, a filter |
 
 ## Property-based tests
 
@@ -31,6 +32,33 @@ Write down what must always be true and let the tool generate the inputs.
 - When a property fails, keep the smallest failing input as an ordinary test
   next to it. Keep the seed in the failure output so that the run can be
   repeated, and bound the number of cases so that the suite stays fast.
+
+## Breaking changed conditions
+
+A test that goes red without the change can still miss half of a condition the
+change adds. Break the conditions yourself before a reviewer does.
+
+1. Work in a scratch copy, so that no broken line can reach a commit.
+2. Run the tests there unbroken first. They must pass: with one test already
+   failing, every break looks caught.
+3. Break one condition at a time: `<` for `<=`, "and" for "or", a guard removed,
+   a boundary moved by one, a filter that lets everything through. A condition
+   with several parts gets one break for each part. Conditions in SQL and in
+   configuration count too.
+4. Run the tests that cover it and read why they fail. Caught means that a test
+   saw the wrong behavior: an assertion failed, or the error came that the
+   removed guard was there to prevent. Broken syntax, a failed import, or a test
+   that fails without the break too is not a catch.
+5. Restore the condition before you break the next one.
+6. When every test still passes, add the missing test and repeat that break. When
+   the broken version behaves the same for every input, no test is missing; say
+   so in the pull request.
+
+Stay with the conditions the change adds or edits; code it only moves or passes
+through is not in scope. Use a mutation testing tool where the project already
+has one; otherwise edit by hand or with a throwaway script, and add no
+dependency for it. When no test can reach a condition (another platform, a
+device), name it in the pull request.
 
 ## Old against new
 
