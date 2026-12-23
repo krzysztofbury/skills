@@ -12,21 +12,29 @@ section for that version becomes the GitHub release notes. See
 - `retro`: notes. `scripts/ledger.py note` records a problem that got in the
   way of an issue (`owner/repo#N`) or of work without one
   (`owner/repo@short-label`), in a private SQLite file outside every
-  repository; `RETRO_NOTES` moves it. `notes` lists them, `problems` counts
-  the distinct refs behind each problem, and `problem` records whether it was
-  asked, accepted, rejected or fixed.
+  repository; `RETRO_NOTES` moves it, but never into one. `notes` lists them,
+  `problems` counts the distinct refs behind each problem, and `problem`
+  records whether it was asked, accepted, rejected or fixed.
 - The role skills note a problem that cost real time, when `retro` is
   installed.
 
 ### Changed
 
-- `retro`: an unattended run only takes notes and ends with `RETRO: DONE`. It
-  no longer comments on the issue or opens a pull request. A retro called by
-  hand works as before, including its `.agents/retro.jsonl` entries.
+- `retro`: an unattended run only takes notes, and the first line of its report
+  is `RETRO: DONE` or `RETRO: FAILED`. It no longer comments on the issue or
+  opens a pull request. A retro called by hand works as before, including its
+  `.agents/retro.jsonl` entries.
 - `chief-of-staff`: the runner starts the retro as its own step; a repeated
   problem the owner accepts becomes an issue through intake.
 - `retro`: a new SQLite ledger is readable by its owner only. A note written
   into an existing database restricts that file to its owner too.
+
+### Fixed
+
+- `retro`: a ledger that cannot be reached (no access, a link to a missing
+  target, not a regular file) is an error instead of an empty list.
+- `retro`: several `add` calls at once on a ledger from before the `refs`
+  column no longer fail with a duplicate column.
 
 ## [5.1.0] - 2026-12-23
 

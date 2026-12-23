@@ -105,6 +105,17 @@ problems() {
 print(" ".join("{problem}:{count}:{status}".format(**p) for p in json.load(sys.stdin)))'
 }
 eq() { [ "$2" = "$3" ] || fail "$1: got '$2', want '$3'"; }
+# Returns once another process holds the database, which it does for a second.
+hold_lock() {
+  python3 -I -c 'import pathlib, sqlite3, sys, time
+c = sqlite3.connect(sys.argv[1], isolation_level=None)
+c.execute("BEGIN EXCLUSIVE")
+pathlib.Path("locked").touch()
+time.sleep(1)
+c.execute("COMMIT")' "$1" &
+  local lock=$!
+  while [ ! -e locked ] && kill -0 "$lock" 2>/dev/null; do sleep 0.05; done
+}
 refused() { if run "$@" >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
 test_note_records_every_field() {
@@ -182,6 +193,10 @@ test_asked_problem_stays_listed() {
   run problem p --project acme/app --status asked --link https://user:pw@example.com/q/1
   note --ref acme/app#2 --problem p
   eq "asked" "$(problems --project acme/app)" "p:2:asked"
+  sql "$RETRO_NOTES" "UPDATE problems SET updated_at = '2026-01-02T03:04:05+00:00'"
+  note --ref acme/app#3 --problem p
+  eq "asked at" "$(run problems --project acme/app --json | json_field 0 status_at)" "2026-01-02T03:04:05+00:00"
+  eq "never asked" "$(run problems --project acme/other --json | json_field 0 status_at)" "None"
   eq "other project" "$(problems --project acme/other)" "p:1:open"
   eq "link" "$(run problems --project acme/app --json | json_field 0 link)" "https://example.com/q/1"
 }
@@ -228,6 +243,78 @@ test_store_ignores_the_ledger_setting() {
   if RETRO_NOTES="$PWD/n.jsonl" note --ref acme/app#1 --problem p 2>/dev/null; then fail ".jsonl accepted"; fi
 }
 
+test_store_stays_out_of_repositories() {
+  mkdir -p repo/.agents repo/sub plain/.agents
+  git -C repo init -q
+  : >plain/.agents/retro.jsonl
+  ln -s "$PWD/plain/.agents/retro.jsonl" to-jsonl.sqlite
+  ln -s "$PWD/repo/sub" to-repo
+  local path
+  for path in to-jsonl.sqlite repo/notes.sqlite repo/sub/new/notes.sqlite to-repo/notes.sqlite; do
+    RETRO_NOTES="$PWD/$path" refused note --ref acme/app#1 --source session --none
+  done
+  [ ! -s plain/.agents/retro.jsonl ] || fail "note written through a link to a .jsonl file"
+  eq "repository" "$(git -C repo status --porcelain)" ""
+  ln -s "$PWD/plain/real.sqlite" link.sqlite
+  RETRO_NOTES="$PWD/plain/real.sqlite" note --ref acme/app#1 --problem p
+  RETRO_NOTES="$PWD/link.sqlite" note --ref acme/app#2 --problem p
+  eq "through a good link" "$(RETRO_NOTES="$PWD/plain/real.sqlite" problems)" "p:2:open"
+}
+
+test_unrelated_file_is_left_alone() {
+  umask 022
+  echo "my shopping list" >list.txt
+  RETRO_NOTES="$PWD/list.txt" refused note --ref acme/app#1 --source session --none
+  eq "unrelated file" "$(mode list.txt) $(cat list.txt)" "0o644 my shopping list"
+}
+
+# Exit status of ledger.py, or "hung" after ten seconds.
+status_of() {
+  python3 -I -c 'import subprocess, sys
+try:
+    print(subprocess.run(sys.argv[1:], capture_output=True, timeout=10).returncode)
+except subprocess.TimeoutExpired:
+    print("hung")' python3 -I "$ledger" "$@"
+}
+
+test_unreachable_store_is_an_error() {
+  mkfifo pipe.sqlite pipe.jsonl
+  mkdir directory.sqlite closed
+  ln -s "$PWD/missing.sqlite" dangling.sqlite
+  ln -s "$PWD/missing-dir" dangling-dir
+  : >closed/store.sqlite
+  chmod 000 closed
+  local store stores="pipe.sqlite directory.sqlite dangling.sqlite dangling-dir/n.sqlite"
+  # Why: root reads every directory, so the case proves nothing there.
+  [ "$(id -u)" = 0 ] || stores="$stores closed/store.sqlite"
+  local got=""
+  for store in $stores; do
+    export RETRO_NOTES="$PWD/$store" RETRO_LEDGER="$PWD/$store"
+    got="$got $store:$(status_of notes)$(status_of problems)$(status_of note --ref acme/app#1 --source x --none)$(status_of list)"
+  done
+  chmod 700 closed
+  export RETRO_LEDGER="$PWD/pipe.jsonl"
+  got="$got pipe.jsonl:$(status_of list)"
+  local want=""
+  for store in $stores; do want="$want $store:1111"; done
+  eq "exit statuses" "$got" "$want pipe.jsonl:1"
+  [ ! -e missing.sqlite ] && [ ! -e missing-dir ] || fail "a dangling link was followed"
+}
+
+test_old_ledger_upgrades_once() {
+  sql "$PWD/old.sqlite" "CREATE TABLE entries (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL,
+    project TEXT NOT NULL, harness TEXT, goal TEXT, helped TEXT, friction TEXT, changes TEXT, candidates TEXT);"
+  export RETRO_LEDGER="$PWD/old.sqlite"
+  local n pids=()
+  hold_lock "$RETRO_LEDGER"
+  for n in $(seq 1 20); do
+    run add --project p --goal achieved --refs "acme/app#$n" &
+    pids+=("$!")
+  done
+  for n in "${pids[@]}"; do wait "$n" || fail "a concurrent add failed"; done
+  eq "entries" "$(run list --json | json_len)" "20"
+}
+
 test_store_is_private() {
   umask 022
   mkdir shared
@@ -255,23 +342,15 @@ test_existing_ledger_keeps_working() {
 }
 
 test_writers_wait_for_each_other() {
-  local n pids=() lock
+  local n pids=()
   for n in $(seq 1 20); do
     note --ref "acme/app#$n" --problem p >/dev/null &
     pids+=("$!")
   done
   for n in "${pids[@]}"; do wait "$n" || fail "a concurrent first write failed"; done
   eq "all kept" "$(problems)" "p:20:open"
-  python3 -I -c 'import pathlib, sqlite3, sys, time
-c = sqlite3.connect(sys.argv[1], isolation_level=None)
-c.execute("BEGIN EXCLUSIVE")
-pathlib.Path("locked").touch()
-time.sleep(1)
-c.execute("COMMIT")' "$RETRO_NOTES" &
-  lock=$!
-  while [ ! -e locked ] && kill -0 "$lock" 2>/dev/null; do sleep 0.05; done
+  hold_lock "$RETRO_NOTES"
   note --ref acme/app#21 --problem p || fail "did not wait for the lock"
-  wait "$lock"
   eq "after the lock" "$(problems)" "p:21:open"
 }
 

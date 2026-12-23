@@ -159,8 +159,15 @@ def notes_path():
             f"notes path {path} is relative and could land in a repository;"
             " use an absolute path"
         )
-    if is_jsonl(path):
+    target = Path(os.path.realpath(path))
+    if is_jsonl(path) or is_jsonl(target):
         raise LedgerError(f"notes are kept in SQLite, not in a .jsonl file: {path}")
+    for directory in target.parents:
+        if (directory / ".git").exists():
+            raise LedgerError(
+                f"notes path {path} is inside the git repository {directory};"
+                " set RETRO_NOTES to a path outside every repository"
+            )
     return path
 
 
@@ -168,10 +175,24 @@ def is_jsonl(path):
     return path.suffix == ".jsonl"
 
 
+def store_exists(path):
+    """False only when nothing is there; a store that cannot be used is an error."""
+    try:
+        mode = os.stat(path).st_mode
+    except FileNotFoundError:
+        for part in (path, *path.parents):
+            if part.is_symlink() and not part.exists():
+                raise LedgerError(f"{part} is a link to a missing target") from None
+        return False
+    if not stat.S_ISREG(mode):
+        raise LedgerError(f"{path} is not a regular file")
+    return True
+
+
 def jsonl_rows():
     """All entries of a JSON Lines ledger; a missing file has none."""
     path = ledger_path()
-    if not path.exists():
+    if not store_exists(path):
         return []
     rows = []
     with path.open(encoding="utf-8") as handle:
@@ -201,30 +222,30 @@ def jsonl_append(entry):
         handle.write(json.dumps(entry, ensure_ascii=False, sort_keys=False) + "\n")
 
 
-def create_private(path, tighten=False):
-    """Create a database file as 0600, and each missing directory as 0700."""
+def create_private(path):
+    """Create a missing database file as 0600, and each missing directory as 0700."""
+    if store_exists(path):
+        return
     missing = [d for d in (path.parent, *path.parent.parents) if not d.exists()]
     for directory in reversed(missing):
         directory.mkdir(mode=0o700, exist_ok=True)
-    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        if tighten and os.name == "posix" and os.fstat(fd).st_mode & 0o077:
-            os.fchmod(fd, 0o600)
-    finally:
-        os.close(fd)
+    os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
 
 
 @contextmanager
 def notes_transaction():
     """One write to the notes store: all of it lands, or none of it."""
     path = notes_path()
-    create_private(path, tighten=True)
+    create_private(path)
     conn = sqlite3.connect(
         str(path), timeout=BUSY_TIMEOUT_SECONDS, isolation_level=None
     )
     try:
         # Why: a read lock upgraded later can fail at once, past the busy timeout.
         conn.execute("BEGIN IMMEDIATE")
+        # Why: only now is the file known to be a database, not an unrelated file.
+        if os.name == "posix" and os.stat(path).st_mode & 0o077:
+            os.chmod(path, 0o600)
         for statement in NOTES_SCHEMA:
             conn.execute(statement)
         yield conn
@@ -239,6 +260,8 @@ def connect():
     create_private(path)
     conn = sqlite3.connect(str(path), timeout=BUSY_TIMEOUT_SECONDS)
     conn.row_factory = sqlite3.Row
+    # Why: two writers that both miss the column would both add it.
+    conn.execute("BEGIN IMMEDIATE")
     conn.execute(SCHEMA)
     columns = {row[1] for row in conn.execute("PRAGMA table_info(entries)")}
     if "refs" not in columns:
@@ -257,7 +280,7 @@ def read_rows(sql, params):
 
 def query(path, sql, params):
     """Run a query read-only. A missing database has no rows; nothing is created."""
-    if not path.exists():
+    if not store_exists(path):
         return []
     conn = sqlite3.connect(
         f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_SECONDS
@@ -528,6 +551,7 @@ def cmd_problems(args):
     rows = query(
         notes_path(),
         "SELECT n.project, n.problem, COALESCE(p.status, 'open') AS status, p.link,"
+        " p.updated_at AS status_at,"
         " COUNT(DISTINCT n.ref) AS count, GROUP_CONCAT(DISTINCT n.ref) AS refs,"
         " MIN(n.created_at) AS first_at, MAX(n.created_at) AS last_at"
         " FROM notes n"

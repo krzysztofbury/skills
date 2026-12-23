@@ -316,8 +316,9 @@ card or reopens an issue.
   (approving it or not), the runner starts the `retro` skill in its
   unattended mode as a step of its own; you do not start it. In an attended
   session without such a runner, run that mode yourself when the skill is
-  installed. It only takes notes on this machine and ends its report with
-  `RETRO: DONE`; no card moves on it.
+  installed. It only takes notes on this machine. The first line of its final
+  report is exactly `RETRO: DONE`, or `RETRO: FAILED` followed by why; no card
+  moves on either.
 - Repeated problems from those notes reach the owner as one question. What
   the owner accepts, including a change to `.agents/escalation.md`, becomes an
   issue through intake (section 1). Where you can run the `retro` skill on the

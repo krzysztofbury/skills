@@ -94,8 +94,9 @@ verified, or rollback failed), and a line starting with 🙋 holding the exact
 approval or decision you need, for example: "🙋 Comment `Owner: deploy
 <sha>` to approve deploying <sha>". Never deploy to get unblocked.
 
-When a problem cost you real time and the `retro` skill is installed, record
-it as its Notes section says; a failed note never changes your report.
+When a problem cost you real time and the `retro` skill is installed, note it
+as its Notes section says before you write your final report, since a runner may
+end the session right after it; a failed note never changes the report.
 
 ## Boundaries
 

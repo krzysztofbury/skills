@@ -109,8 +109,9 @@ recommendation and why, and a line starting with 🙋 holding the exact
 question for the owner. Ask only what blocks the plan; settle everything
 else yourself and say so.
 
-When a problem cost you real time and the `retro` skill is installed, record
-it as its Notes section says; a failed note never changes your report.
+When a problem cost you real time and the `retro` skill is installed, note it
+as its Notes section says before you write your final report, since a runner may
+end the session right after it; a failed note never changes the report.
 
 ## Without GitHub access
 
