@@ -55,7 +55,7 @@ python3 -I scripts/ledger.py add --goal partial --harness codex \
   --helped '...' --friction '...' --changes '...' --candidates '...' \
   --refs 'owner/repo#42'
 python3 -I scripts/ledger.py list [--project ID] [--limit N] [--json]
-python3 -I scripts/ledger.py search PATTERN [--project ID] [--json]
+python3 -I scripts/ledger.py search 'PATTERN' [--project ID] [--json]
 python3 -I scripts/ledger.py path    # print the resolved database path
 ```
 
@@ -116,9 +116,10 @@ python3 -I scripts/ledger.py problem stale-pr-head --project owner/repo \
   earlier refs.
 
 Put every text value in single quotes, in `note`, `add` and `search` alike, with
-no apostrophe inside: in double quotes the shell runs a backtick or `$(` that
-the text quotes. Reword a sentence that needs an apostrophe. Write a value that
-starts with a hyphen with an equals sign: `--ran='--force'`.
+no apostrophe inside. Reword a sentence that needs one, and write double quotes
+where a command you quote has single ones. The reason: in double quotes the
+shell runs a backtick or `$(` that the text quotes. Write a value that starts
+with a hyphen with an equals sign: `--ran='--force'`.
 `problems --json` also gives `status_at`, the time the current status was set, so
 for an `asked` problem the time it was asked; it is null before any status.
 
@@ -192,7 +193,7 @@ notes follows. If the notes could not be written, the first line is exactly
 ## Two-occurrence rule
 
 Before proposing a new skill or checklist, search the ledger for the same
-failure pattern with `ledger.py search <keyword>`, trying a few synonyms. The
+failure pattern with `ledger.py search '<keyword>'`, trying a few synonyms. The
 first occurrence is recorded as a candidate in `--candidates` with its count.
 A second occurrence justifies creating it. An empty or missing ledger is not
 evidence that a pattern never happened. Prefer fixing an existing workflow or
