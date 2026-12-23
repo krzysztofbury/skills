@@ -37,8 +37,11 @@ copying the owner's own answer, does.
   not catch, the finding names the test that would have. Two kinds cannot go
   red on `main` in the usual way: a change that only adds protected acceptance
   tests shows their intended failure and the green run with the marks, and a
-  property that already holds on `main` shows red against a version broken on
-  purpose.
+  test of something that already holds on `main` (a property, a rule, a part of
+  an edited condition) shows red against a version broken on purpose. The
+  developer breaks each condition the change adds or edits and lists the
+  results; a break listed as needing no test is a finding only when you can name
+  the behavior a test should pin, and that test would not be a Coverage Assert.
 - Look for tests weakened to make the change pass: deleted, skipped, loosened,
   marked as expected to fail, a regenerated snapshot, a mock in place of the
   part that failed, fewer generated cases, a removed or relaxed rule in a

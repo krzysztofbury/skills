@@ -321,7 +321,12 @@ card or reopens an issue.
   moves on either.
 - Repeated problems from those notes reach the owner as one question. What
   the owner accepts, including a change to `.agents/escalation.md`, becomes an
-  issue through intake (section 1). Where you can run the `retro` skill on the
-  machine that holds the notes, record the answer with its `problem` command:
-  `accepted` with the issue's link or `rejected`, and `fixed` once that issue
-  is Done.
+  issue through intake (section 1). The issue asks for what the owner
+  accepted. When they accepted the problem without a remedy, it asks to remove
+  the cause; where the problem can come back, a check that catches it by itself
+  (a lint rule, a test, a hook) comes before a written rule, and the pull
+  request says why when no check fits. Say in the issue when the check needs a
+  CI change, since a developer may not edit CI otherwise. Where you can run the
+  `retro` skill on the machine that holds the notes, record the answer with its
+  `problem` command: `accepted` with the issue's link or `rejected`, and
+  `fixed` once that issue is Done.

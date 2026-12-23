@@ -65,9 +65,9 @@ copying the owner's own answer, does.
   text, the empty input). A refactor with no behavior change instead keeps
   the existing tests green on both sides; say so. Two more exceptions:
   a change that only adds protected acceptance tests shows their intended
-  failure and the green run with the expected-failure marks, and a property or
-  rule that already holds on `main` goes red against a version you broke on
-  purpose.
+  failure and the green run with the expected-failure marks, and a test of
+  something that already holds on `main` (a property, a rule, a part of a
+  condition you edited) goes red against a version you broke on purpose.
 - Never weaken, skip or delete a test to make your change pass. When the issue
   changes the behavior a test pins, change the test and name it in the pull
   request with the old and the new expectation. Acceptance tests that an
@@ -119,6 +119,15 @@ could have found:
   the inputs a reviewer would pick (each boundary in your code, the
   empty, the duplicate, the hostile), and add a test for every one that
   bites.
+- Break each condition your change adds or edits (a comparison, a boundary, a
+  guard, a filter, an "and" or "or"), one at a time in a scratch copy, and
+  run the tests that cover it: one must fail. Read "Breaking changed
+  conditions" in the `test-audit` skill's `references/test-methods.md` first:
+  it says how to prove the setup, which breaks not to run because they could
+  touch something real, and when an unnoticed break needs no test. Otherwise it
+  is a missing test. List in the pull request what you broke and which test
+  caught it. After a review, repeat this only for conditions that changed; a
+  clean `gh pr update-branch` needs none.
 - Read your final diff as the `reviewer` would, and as the
   `security-auditor` would when the change touches what that skill
   covers; fix every finding before you hand over.
