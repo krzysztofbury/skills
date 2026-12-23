@@ -38,27 +38,41 @@ Write down what must always be true and let the tool generate the inputs.
 A test that goes red without the change can still miss half of a condition the
 change adds. Break the conditions yourself before a reviewer does.
 
-1. Work in a scratch copy, so that no broken line can reach a commit.
-2. Run the tests there unbroken first. They must pass: with one test already
-   failing, every break looks caught.
-3. Break one condition at a time: `<` for `<=`, "and" for "or", a guard removed,
-   a boundary moved by one, a filter that lets everything through. A condition
-   with several parts gets one break for each part. Conditions in SQL and in
-   configuration count too.
-4. Run the tests that cover it and read why they fail. Caught means that a test
-   saw the wrong behavior: an assertion failed, or the error came that the
-   removed guard was there to prevent. Broken syntax, a failed import, or a test
-   that fails without the break too is not a catch.
-5. Restore the condition before you break the next one.
-6. When every test still passes, add the missing test and repeat that break. When
-   the broken version behaves the same for every input, no test is missing; say
-   so in the pull request.
+1. **Work in a scratch copy** with its own install of the dependencies, so that
+   no broken line can reach a commit. Delete the copy at the end.
+2. **Prove the setup first.** The unbroken tests pass there: with one test
+   already failing, every break looks caught. Then make one break that must
+   fail. If it does not, the tests load the code from somewhere else (an
+   editable install of the original, a cached build), and every later break
+   would look unnoticed. When you cannot get both, do not count any break; say
+   why in the pull request.
+3. **Keep a break harmless.** A scratch copy isolates the files, not a database,
+   the network, your home directory or an account. Run breaks only against
+   fakes and disposable data, without live credentials, and with a time limit
+   on every run. Do not run a break that could delete, send or pay for
+   something real (a path check before a delete, a dry-run or production
+   check); name it in the pull request instead.
+4. **Break one condition at a time**: `<` for `<=`, "and" for "or", a guard
+   removed, a boundary moved by one, a filter that lets everything through. A
+   condition with several parts gets one break for each part. Conditions in SQL
+   and in configuration count too. Restore each one before the next.
+5. **Read why the tests fail.** Caught means that a test saw the wrong behavior:
+   an assertion failed, the error came that the removed guard was there to
+   prevent, or the run hit its time limit because the broken line was the one
+   that ends a loop or a wait. Broken syntax or a failed import is not a catch.
+6. **When the tests that cover the condition all pass**, add the missing test
+   and repeat that break. Its proof is the failing line from the broken
+   version, since it may pass on `main`. Add none when the broken version
+   behaves the same for every input, or when the only possible test would be a
+   Coverage Assert (see the audit's categories); say which in the pull request.
 
 Stay with the conditions the change adds or edits; code it only moves or passes
-through is not in scope. Use a mutation testing tool where the project already
-has one; otherwise edit by hand or with a throwaway script, and add no
-dependency for it. When no test can reach a condition (another platform, a
-device), name it in the pull request.
+through is not in scope. When there are too many to break each one, start with
+those where a mistake costs most, and say how many you left out and which kind.
+After a review, break only the conditions that changed since the last time.
+Use a mutation testing tool where the project already has one; otherwise edit by
+hand or with a throwaway script, and add no dependency for it. When no test can
+reach a condition (another platform, a device), name it in the pull request.
 
 ## Old against new
 

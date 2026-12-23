@@ -197,14 +197,15 @@ removing dead instructions over adding a parallel one for a one-off problem.
 
 ## A check before a rule
 
-When a problem repeats, first look for a check that catches it without anyone
-remembering it: a lint rule, a test, a type, or a hook. Propose a written rule
+When a problem repeats, first look for a way to remove its cause. Where it can
+still come back, look for a check that catches it without anyone remembering
+it: a lint rule, a test, a type, or a hook. Propose a written rule
 only when no check can see the problem, or when the check would cost more than
 the problem does, and say which of the two it is. A rule works only when an
 agent reads it and follows it; a check works every time it runs.
 
-- Show that the check fails on the case that happened and passes on the
-  corrected one.
+- The proposal names the check; write it after approval (step 5), and show that
+  it fails on the case that happened and passes on the corrected one.
 - Prefer a check the project already runs over a new tool.
 - When the check replaces a written rule, propose retiring that rule too.
 

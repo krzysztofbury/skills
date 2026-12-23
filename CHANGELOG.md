@@ -11,16 +11,20 @@ section for that version becomes the GitHub release notes. See
 
 - `developer`: before review, breaks each condition the change adds or edits on
   purpose, one at a time. A break that no test notices is a missing test.
-- `test-audit`: `references/test-methods.md` describes how, starting with an
-  unbroken run that passes, and without a new dependency.
+- `test-audit`: `references/test-methods.md` describes how: prove the setup
+  first, never run a break that could touch something real, and add no
+  dependency for it.
 - `retro`: for a repeated problem, proposes an automatic check (a lint rule, a
   test, a type, a hook) before a written rule. Lint rules and tests are now
   targets of their own.
 
 ### Changed
 
-- `chief-of-staff`: an accepted repeated problem becomes an issue that asks for
-  a check first, and for a written rule only when no check fits.
+- `chief-of-staff`: when the owner accepts a repeated problem without choosing a
+  remedy, the issue asks to remove the cause, and prefers a check to a written
+  rule.
+- `developer`, `reviewer`: a test of something that already holds on `main`
+  proves itself against a version broken on purpose.
 
 ## [5.3.0] - 2026-12-23
 

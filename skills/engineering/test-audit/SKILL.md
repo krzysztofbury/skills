@@ -9,10 +9,11 @@ A test earns its place when a plausible wrong change makes it fail for the
 reason it exists. Writing a test and keeping one meet the same bar:
 [test proof](references/test-proof.md) holds the authoring gate, the
 low-value patterns and the Python and SQL proof choices.
-[Test methods](references/test-methods.md) adds property-based tests, old
-against new, flaky and weakened tests, protected acceptance tests and formal
-models. When you are only writing or reviewing a test, those two files are all
-you need; the rest of this skill is the audit.
+[Test methods](references/test-methods.md) adds property-based tests,
+breaking changed conditions, old against new, flaky and weakened tests,
+protected acceptance tests and formal models. When you are only writing or
+reviewing a test, those two files are all you need; the rest of this skill is
+the audit.
 
 ## Scope
 
