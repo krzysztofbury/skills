@@ -64,6 +64,19 @@ copying the owner's own answer, does.
   aim it at the boundary the issue names (the narrowest width, the longest
   text, the empty input). A refactor with no behavior change instead keeps
   the existing tests green on both sides; say so.
+- Never weaken, skip or delete a test to make your change pass. When the issue
+  changes the behavior a test pins, change the test and name it in the pull
+  request with the old and the new expectation. Acceptance tests that an
+  earlier change added for this issue are not yours to edit: remove only their
+  expected-failure mark, and report `STATUS: BLOCKED` when one is wrong.
+- A few examples miss some risks. Use the `test-audit` skill's
+  `references/test-methods.md` for a rule that must hold for many inputs
+  (property-based tests, at least two properties), for replacing a system (old
+  against new on the same inputs), and for a protocol with a formal model: change
+  the model in the same pull request, and reproduce a counterexample in the
+  real code before you fix it.
+- A test that fails and then passes with no change is a bug, not noise: wait
+  for a condition instead of a fixed time, and never rerun until it is green.
 - When an edge case the issue did not foresee forces a choice that is easy
   to undo and outside the escalation policy, take the conservative option,
   record it under `Deviations` in the pull request (what the issue implied,

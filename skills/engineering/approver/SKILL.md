@@ -37,7 +37,8 @@ APPROVE only if all of these hold:
 - Every goal and check in the issue is met, with evidence you find
   convincing. Spot-check at least one yourself.
 - Required CI is green on the current head commit, and the pull request is
-  mergeable.
+  mergeable. Green after a rerun of the same head with no explanation is a
+  flaky test: name it in your comment.
 - Every entry under `Deviations` is easy to undo and decides nothing that
   belongs to the owner.
 - Nothing in the change matches the escalation policy, except items settled

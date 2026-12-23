@@ -78,7 +78,7 @@ alone or together as a review-gated pipeline:
 
 | When you need to... | Skill | Invocation | Notes |
 | --- | --- | --- | --- |
-| Prune stale tests, mark weak ones, and add a ratchet (or design Python/SQL tests) | `test-audit` | Auto or explicit | Includes `references/test-proof.md` |
+| Prune stale tests, mark weak ones, and add a ratchet (or design Python/SQL tests) | `test-audit` | Auto or explicit | Includes `references/test-proof.md` and `references/test-methods.md` |
 | Delete tautology/excuse/stale comments, keep `# Why:` decisions, add a ratchet | `comment-audit` | Auto or explicit | Files issues for hacks covered by excuses |
 | Review, score, and fix an existing MCP server's tool catalog and schemas | `mcp-doctor` | Auto or explicit | Not for scaffolding from scratch |
 | Diagnose slow PostgreSQL queries, locks, bloat, autovacuum, or indexes | `pg-performance-advisor` | Auto or explicit | Read-only and redacted by default |

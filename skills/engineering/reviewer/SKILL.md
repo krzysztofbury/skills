@@ -35,6 +35,19 @@ copying the owner's own answer, does.
   the other platform. A test that cannot tell the change from that version
   is a finding; name the case it misses. When you find a bug the tests did
   not catch, the finding names the test that would have.
+- Look for tests weakened to make the change pass: deleted, skipped, loosened,
+  marked as expected to fail, a regenerated snapshot, a mock in place of the
+  part that failed, fewer generated cases, a removed or relaxed rule in a
+  formal model. Each one is a finding unless the issue asks for that behavior
+  and the pull request names it. In a folder of protected acceptance tests, an
+  implementing change may only remove the expected-failure mark. The kinds are
+  in the `test-audit` skill's `references/test-methods.md`.
+- When the change adds or edits a formal model, read its rules in plain English
+  against the plan, and ask for the recorded proof that the checker fails on a
+  design broken on purpose. A passing model is no evidence about the code: the
+  same rules need tests or assertions there.
+- When the change replaces a system whose behavior should stay, ask for the
+  comparison of old and new on the same inputs, with every difference explained.
 - A CI change that removes test runs or matrix cells must list the test
   count and every matrix value before and after. A value or a test that
   silently stops running is a finding, however much time it saves.
