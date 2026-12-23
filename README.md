@@ -45,7 +45,7 @@ see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `engineering` | `approver` | Final gate for a reviewed pull request: squash-merge it, or escalate to the owner by the repository's escalation policy. |
 | `agent-ops` | `council` | Convene installed agent CLIs as a multi-model council with anonymized peer review and a redaction gate. |
 | `agent-ops` | `prompt-tuner` | Improve a skill, prompt or repeatable task by bounded experiment: diagnosis, frozen rubric, held-out cases, budget and round caps. |
-| `agent-ops` | `retro` | Run a session retrospective that improves the project's rules and skills, with a ledger kept in the repository (`.agents/retro.jsonl`) or in SQLite; unattended runs propose changes as pull requests. |
+| `agent-ops` | `retro` | Run a session retrospective that improves the project's rules and skills, with a ledger kept in the repository (`.agents/retro.jsonl`) or in SQLite; role runs and unattended retros only take notes, in a private database outside every repository. |
 | `content` | `clipping-curator` | Turn clipped web articles into concise, reusable notes in a configurable folder and format. |
 | `content` | `plausible-insights` | Analyze Plausible Analytics traffic, content, and SEO for a configured site, through the Stats API or a Plausible MCP server. |
 | `content` | `video-script` | Write a one-page beat sheet for a video recorded in one take: long-running demo steps start early, facts only from the source. |

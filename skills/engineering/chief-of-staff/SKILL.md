@@ -57,7 +57,7 @@ its first line only:
 | `UPDATE` | start `developer` (light) to bring the branch up to date with `main`, then back to Building; reviews start again on the new head |
 | `DEPLOY: DONE` | move to Done |
 | `DEPLOY: BLOCKED` | move to Blocked |
-| `Retro:` | nothing; the retro's pull request reaches the owner by itself |
+| `Retro:` | nothing; older retros commented, today's only take notes (see Boundaries) |
 
 ## Audit trail
 
@@ -313,9 +313,15 @@ card or reopens an issue.
   reaches the owner, here and in the digest; prose saying a step "waits for
   the owner" reaches no one.
 - After a card reaches Done, and after the owner answers any escalation
-  (approving it or not), run the `retro` skill on that project when it is
-  installed, in its unattended mode: it comments `Retro:` on the issue and
-  proposes any rule change, including to `.agents/escalation.md`, as a pull
-  request the owner merges or closes. An escalation the owner waves through
-  is how the escalation policy learns; the merged pull requests and the
-  repository's `.agents/retro.jsonl` are the history of what it learned.
+  (approving it or not), the runner starts the `retro` skill in its
+  unattended mode as a step of its own; you do not start it. In an attended
+  session without such a runner, run that mode yourself when the skill is
+  installed. It only takes notes on this machine. The first line of its final
+  report is exactly `RETRO: DONE`, or `RETRO: FAILED` followed by why; no card
+  moves on either.
+- Repeated problems from those notes reach the owner as one question. What
+  the owner accepts, including a change to `.agents/escalation.md`, becomes an
+  issue through intake (section 1). Where you can run the `retro` skill on the
+  machine that holds the notes, record the answer with its `problem` command:
+  `accepted` with the issue's link or `rejected`, and `fixed` once that issue
+  is Done.

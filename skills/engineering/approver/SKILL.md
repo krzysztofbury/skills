@@ -177,8 +177,9 @@ change:
 
 A repository policy file replaces this list. It may add paths and topics
 (`app/billing/**`), or relax an item with a reason. The `retro` skill keeps it
-current: an escalation the owner waved through, or a merge that should have
-been escalated, is a reason to edit it.
+current through its notes: an escalation the owner waved through, or a merge
+that should have been escalated, is noted, and the policy changes through an
+issue the owner accepts.
 
 ## Security fixes
 
@@ -248,3 +249,7 @@ each issue goal as met or not met with how you know (for `UPDATE`, what
   from your first line.
 - UPDATE: do not merge; the coordinator sends the branch back to the
   developer from your first line.
+
+When a problem cost you real time and the `retro` skill is installed, note it
+as its Notes section says before you write your final report, since a runner may
+end the session right after it; a failed note never changes the report.
