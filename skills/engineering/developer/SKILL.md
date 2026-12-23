@@ -85,7 +85,8 @@ copying the owner's own answer, does.
   for a condition instead of a fixed time, and never rerun until it is green.
   When your change neither touches nor affects it, find or file its issue, link
   that and the failing run in the pull request, and rerun the failed job once.
-  If it fails again, report `STATUS: BLOCKED` with `Blocked by #N`.
+  If it fails again, check once more that your change does not cause it, then
+  report `STATUS: BLOCKED` with `Blocked by #N`.
 - When an edge case the issue did not foresee forces a choice that is easy
   to undo and outside the escalation policy, take the conservative option,
   record it under `Deviations` in the pull request (what the issue implied,

@@ -44,7 +44,7 @@ copying the owner's own answer, does.
   part that failed, fewer generated cases, a removed or relaxed rule in a
   formal model. Each one is a finding unless the issue asks for that behavior
   and the pull request names it, or a `test-audit` deletes a stale test with
-  its reason. While the issue that protected acceptance tests name is open, an
+  its reason, or an old-against-new comparison ends as planned. While the issue that protected acceptance tests name is open, an
   implementing change may only remove their expected-failure marks (and an
   import only the mark used); a listed test that still carries its mark is a
   finding, since the work is not done. The kinds and the exceptions are in the

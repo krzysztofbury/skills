@@ -63,8 +63,8 @@ product. Do not rerun it until it is green, raise a timeout blindly, or skip it.
   say how many.
 - A flaky test that your change neither touches nor affects gets its own issue:
   find it or file it, and link it and the failing run in your pull request. Then
-  rerun the failed job once. If it fails again, your work is blocked by that
-  issue. Do not skip the test in your change.
+  rerun the failed job once. If it fails again, first check once more that your
+  change does not cause it; if it does not, your work is blocked by that issue. Do not skip the test in your change.
 
 ## Weakened tests
 
@@ -109,8 +109,10 @@ a user or a caller would see it. Keep the set small enough to read in full.
    fit the issue: a pull request that closes the issue the marks name leaves
    none of them.
 
-The protection ends when the issue the marks name is closed. From then on they
-are ordinary tests, and a later issue that changes the behavior changes them
+The file names that issue in a comment at its top (`# Why: protected until #42
+is done`), so that the protection stays visible after a mark is gone. It ends
+when that issue is closed, or when all its children are. From then on they are
+ordinary tests, and a later issue that changes the behavior changes them
 like any other.
 
 In pytest: `@pytest.mark.xfail(strict=True, raises=AssertionError,
