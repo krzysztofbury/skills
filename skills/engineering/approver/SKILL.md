@@ -62,9 +62,10 @@ at its current head settles any escalation item it names.
 **Approval of an earlier head** still counts, as if it named the current one,
 when the comment holds that head's full SHA, only `main` was merged into the
 branch since, and the reviews and CI passed again on the new head. Prove it
-with git instead of reading the diff. Run `git fetch origin` first, then walk back from the head by first
-parent to the approved head. Every commit `M` on the way must be a merge whose
-second parent is on `main`, and must hold exactly what git makes of that merge:
+with git instead of reading the diff. Run `git fetch origin` first, then walk
+back from the head by first parent to the approved head. Every commit `M` on
+the way must be a merge whose second parent is on `main`, and must hold
+exactly what git makes of that merge:
 
 ```bash
 git merge-base --is-ancestor M^2 origin/main
@@ -144,13 +145,13 @@ exception off with a line saying so.
   and nothing besides the counts changes (`version`, `roots`, `languages`).
   The ratchet check passes on the head, in CI or run by you.
 - **Document wording the owner already settled.** In a document (Markdown or
-  plain text for readers, such as README, SPEC or `docs/`), every added passage is
-  word for word in the issue body, which was not edited after the owner's go, or
-  in an `Owner:` comment on the issue, and every removed or replaced passage is
-  one that text says to remove or replace. A `main-red` label is no go here:
-  the owner may not have read that issue. Agent instructions, the escalation policy,
-  legal terms and privacy text are not covered, and a decision the wording
-  does not state escalates.
+  plain text for readers, such as README, SPEC or `docs/`), every added
+  passage is word for word in the issue body, which was not edited after the
+  owner's go, or in a never edited `Owner:` comment on the issue, and every
+  removed or replaced passage is one that text says to remove or replace. A
+  `main-red` label is no go here: the owner may not have read that issue.
+  Agent instructions, the escalation policy, legal terms and privacy text are
+  not covered, and a decision the wording does not state escalates.
 
 Security fixes, below, are a third exception.
 
@@ -234,7 +235,8 @@ each issue goal as met or not met with how you know (for `UPDATE`, what
   Look at: <the one to three files, pages or lines that carry the decision>
   ```
 
-  Take the second line from `Decisions`, `Deviations` and your own reading of
+  When the decision is the merge, end the 🙋 line with the reply to paste:
+  `Owner: approve <full head SHA>`. Take the second line from `Decisions`, `Deviations` and your own reading of
   the diff, not only from what the pull request admits. On a repeated
   escalation, say in the 🙋 line what changed since the last one. When
   `agent-merge` stopped, its stop line comes first, then these four. Do not

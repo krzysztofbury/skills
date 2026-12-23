@@ -253,9 +253,9 @@ that says the owner will answer elsewhere needs nothing from you. Copy an
 answer into the issue or pull request as a comment starting with `Owner:`,
 then:
 
-- an escalated pull request the owner approves: write the full SHA of the head
-  they approved into the comment, then back to Review and start
-  `approver` again, which treats the owner's comment as the decision;
+- an escalated pull request the owner approves: write the full SHA from the
+  `ESCALATE` comment they answered into the comment, then back to Review and
+  start `approver` again, which treats the owner's comment as the decision;
 - a blocked issue the owner clarified: back to Ready;
 - anything the owner closed or rejected: Done.
 
