@@ -51,7 +51,7 @@ its first line only:
 | `STATUS: READY` | start `reviewer`, then move to Review |
 | `STATUS: BLOCKED` | move to Blocked; when its only blocker is whole `Blocked by #N` lines and it has no 🙋 line, keep it in Building instead (see below) |
 | `VERDICT: PASS` | start the next review the diff needs that has not started yet, or `approver` once every review the diff needs has passed on this head |
-| `VERDICT: CHANGES` | restart `developer` on the same branch, then back to Building |
+| `VERDICT: CHANGES` | restart `developer` on the same branch (step down from `heavy` to `standard`, or `light` for trivial fixes, when the requested changes are localized), then back to Building |
 | `APPROVE` | check the PR is merged; move to Done, or to Blocked when the PR only says `Refs #N` |
 | `ESCALATE` | move to Blocked |
 | `UPDATE` | start `developer` (light) to bring the branch up to date with `main`, then back to Building; reviews start again on the new head |
@@ -173,8 +173,7 @@ Choose the tier:
 | developer: migration, performance, large refactor | heavy |
 | architect: too large for one pull request, or a real design choice (new bounded context, persistence seam, cross-aggregate workflow or strangler boundary); runs before the developer | heavy |
 | devops: deploy, release, CI or infrastructure work | standard |
-| reviewer, security-auditor, designer | light |
-| approver | standard |
+| reviewer, security-auditor, designer, approver | light |
 
 The runner maps a tier to a provider, model and effort from its own
 configuration, so changing models never means editing this skill. Without

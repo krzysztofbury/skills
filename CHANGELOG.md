@@ -5,6 +5,16 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [6.0.1] - 2026-12-26
+
+### Changed
+
+- `chief-of-staff`: move `approver` to the `light` tier (deterministic checklist
+  and `agent-merge`), and step `developer` down from `heavy` when restarting on
+  localized `VERDICT: CHANGES` feedback.
+- `rules/AGENTS.md`: phrase subagent model guidance in harness-portable tiers
+  with examples for both Claude Code and Antigravity.
+
 ## [6.0.0] - 2026-12-23
 
 ### Security
