@@ -113,9 +113,12 @@ optional overlay (`--rules-overlay`).
   independent read; speed alone is not a reason.
 - Tell a subagent started to implement an issue to follow the `developer`
   skill.
-- Name the model and effort on every subagent call. Opus for planning,
-  judgment and orchestration; Sonnet at low or medium effort for mechanical
-  or bulk work such as labelling, extraction and sweeps.
+- Name the model and effort on every subagent call. Use a strong reasoning
+  model for planning, judgment and orchestration (for example Opus in Claude
+  Code or Gemini Neon in Antigravity), and a lighter model at low or medium
+  effort for mechanical or bulk work such as labelling, extraction and sweeps
+  (for example Sonnet in Claude Code or Gemini Hydrogen / flash in
+  Antigravity).
 - Run at most the parallel cap at once: the number the personal rules set
   for the current plan, or 3 without one. Size each batch so an agent stays
   under about 100k tokens of context.
