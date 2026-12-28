@@ -16,7 +16,7 @@ stops there.
 - `agent-merge --reviewed SHA`: goes on only when nothing but the base branch
   was merged in since the reviewed head. Each merge must hold exactly what git
   makes of it; only a conflict in `CHANGELOG.md` may be resolved by hand, with
-  the pull request's own lines unchanged.
+  the pull request's own entry unchanged and in its place.
 
 ### Changed
 
@@ -28,6 +28,14 @@ stops there.
   reports `Only main merged since <SHA>` and the approver starts without new
   reviews. A pull request held for an overlap is still reviewed again.
 - `rules/AGENTS.md`: the rule to merge only the reviewed head allows the same.
+- `reviewer`, `security-auditor`, `designer`: a verdict names the full head SHA.
+
+### Security
+
+- `agent-merge --update` checks GitHub's update in a temporary repository that
+  it fetches from GitHub, and no longer trusts the remotes and objects of the
+  local clone. It needs no clone, and refuses a pull request into another
+  branch than the default one.
 
 ## [6.1.0] - 2026-12-28
 

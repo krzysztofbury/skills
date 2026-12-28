@@ -72,7 +72,7 @@ alone or together as a review-gated pipeline:
 | Review a PR against its issue and evidence (never merges) | `reviewer` | Auto or explicit | `VERDICT: PASS` or `CHANGES` |
 | Audit a PR touching auth, sessions, permissions, secrets, deps, CI, or infra | `security-auditor` | Auto or explicit | `VERDICT: PASS` or `CHANGES` |
 | Review a UI PR in a real browser (mobile + desktop, light + dark) | `designer` | Auto or explicit | `VERDICT: PASS` or `CHANGES` |
-| Final merge or escalation gate after all required reviews pass | `approver` | Auto or explicit | `APPROVE`, `ESCALATE`, or `UPDATE` |
+| Final merge or escalation gate after all required reviews pass | `approver` | Auto or explicit | `APPROVE`, `ESCALATE`, `UPDATE`, or `UPDATE: review again` |
 
 ### 2. Code, test, database, and observability audits
 

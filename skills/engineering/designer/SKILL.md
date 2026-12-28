@@ -82,7 +82,7 @@ Write one pull request comment:
 
 ```text
 VERDICT: CHANGES
-Kind: design - head <SHA you reviewed>
+Kind: design - head <full SHA you reviewed>
 Visual: <verified at 390px and 1280px, light and dark - screenshots: ...> or <not verified - reason>
 Checked: <intent, layout, states, accessibility, motion - one line>
 Findings:

@@ -54,7 +54,7 @@ its first line only:
 | `VERDICT: CHANGES` | restart `developer` on the same branch (step down from `heavy` to `standard`, or `light` for trivial fixes, when the requested changes are localized), then back to Building |
 | `APPROVE` | check the PR is merged; move to Done, or, when the PR only says `Refs #N`, hand over the owner checks (end of section 2) |
 | `ESCALATE` | move to Blocked |
-| `UPDATE` | start `developer` (light) to bring the branch up to date with `main`, then back to Building |
+| `UPDATE` | start `developer` (light) to bring the branch up to date with `main`, or to fix the check that `main` broke, then back to Building |
 | `UPDATE: review again` | start `reviewer` on the new head, then the other reviews the diff needs; the card stays in Review |
 | `DEPLOY: DONE` | move to Done |
 | `DEPLOY: BLOCKED` | move to Blocked |
@@ -222,12 +222,12 @@ specialist the diff needs, then `approver` once every review passed on the
 same head or carries over. Without that limit, start the specialists next to
 `reviewer`.
 
-A review **carries over** a merge of `main`. When the developer reports
-`STATUS: READY` after an `UPDATE`, read the whole report: with a line
-`Only main merged since <SHA>`, every review that passed on that head, or
-carried over to it, still counts, so start the next one that has not passed, or
-`approver`, which proves the line before it merges. Without that line every review runs again. They also
-run again when you held the pull request for an overlap (above).
+A review **carries over** a merge of `main`. After an `UPDATE`, read the newest
+report in full, the developer's or the approver's: with a line `Only main
+merged since <SHA>`, every review that passed on that head still counts. Start
+the next one that has not passed, or `approver`, which proves the line before
+it merges. Without that line every review runs again, and so does every review
+older than your note that held the pull request for an overlap (above).
 
 A diff needs `security-auditor` when it touches authentication, sessions,
 permissions, payments, secrets or `.env*`, parsing of outside input

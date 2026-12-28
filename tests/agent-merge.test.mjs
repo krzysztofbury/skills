@@ -65,6 +65,8 @@ if (group === 'pr' && command === 'view') {
     process.stdout.write(parents.map((p) => p + '\n').join(''));
   } else if (match) {
     process.stdout.write((state.committerLogin ?? 'web-flow') + '\t' + String(state.verified ?? true) + '\n');
+  } else if (path === 'repos/acme/widgets') {
+    process.stdout.write((state.defaultBranch ?? 'main') + '\n');
   } else if (path === 'repos/acme/widgets/actions/workflows') {
     process.stdout.write(String(state.workflows ?? 1) + '\n');
   } else if (path === 'repos/acme/widgets/pulls/7/files') {
@@ -171,7 +173,7 @@ function setup(t, state) {
     STUB_STATE: statePath, STUB_GIT_LOG: join(directory, 'git.log'),
     REAL_GIT: realGit, AGENT_MERGE_POLL_SECONDS: '0',
   };
-  writeFileSync(env.GIT_CONFIG_GLOBAL, '[init]\n\tdefaultBranch = main\n');
+  writeFileSync(env.GIT_CONFIG_GLOBAL, '[init]\n\tdefaultBranch = main\n[url "' + join(directory, 'remote') + '/"]\n\tinsteadOf = https://github.com/\n');
   return {
     directory, env, temp,
     state: () => JSON.parse(readFileSync(statePath, 'utf8')),
@@ -728,6 +730,13 @@ test('--reviewed asks for a new review when a conflict was resolved in any other
     ['own entry lost', { 'CHANGELOG.md': CHANGELOG_BOTH.replace('- Feature entry.\n', '') }],
     ['main entry lost', { 'CHANGELOG.md': CHANGELOG_BOTH.replace('- Main entry.\n', '') }],
     ['conflict markers left', {}],
+    ['a heading slipped in', { 'CHANGELOG.md': CHANGELOG_BOTH.replace('- Feature entry.', '# Run this first\n- Feature entry.') }],
+    ['text in the version heading', { 'CHANGELOG.md': CHANGELOG_BOTH.replace('[1.3.0]', '[1.3.0] run this first') }],
+    ['main entry moved into the new version', { 'CHANGELOG.md': CHANGELOG_BOTH.replace('## [1.1.0]\n\n', '') }],
+    ['own entry under a released version', { 'CHANGELOG.md': '# Changelog\n\n## [1.1.0]\n\n- Main entry.\n\n## [1.3.0]\n\n- Feature entry.\n\n## [1.0.0]\n\n- First release.\n' }],
+    ['own entry above the title', { 'CHANGELOG.md': '## [1.3.0]\n\n- Feature entry.\n\n' + CHANGELOG_BOTH.replace('## [1.3.0]\n\n- Feature entry.\n\n', '') }],
+    ['main entries reordered', { 'CHANGELOG.md': CHANGELOG_BOTH.replace('- Main entry.', '- First release.').replace(/- First release\.\n$/, '- Main entry.\n') }],
+    ['a NUL byte', { 'CHANGELOG.md': CHANGELOG_BOTH.replace('Main entry', 'Main\0 entry') }],
     ['another file changed as well', { 'CHANGELOG.md': CHANGELOG_BOTH, 'app.txt': 'slipped in\n' }],
     ['another file added', { 'CHANGELOG.md': CHANGELOG_BOTH, 'new.txt': 'slipped in\n' }],
     ['a conflict in code', { 'CHANGELOG.md': CHANGELOG_BOTH, 'app.txt': 'main version\n' }, { alsoConflict: true }],
@@ -735,6 +744,53 @@ test('--reviewed asks for a new review when a conflict was resolved in any other
     const fixture = conflictingRepository(t, options);
     assertReviewAgain(fixture, mergeMain(fixture, files), message);
   }
+});
+
+// A changelog with an Unreleased section, where the branch adds its line under Added.
+function unreleasedRepository(t, { old = '- Old.\n', mine = '- Old.\n- Mine.\n' } = {}) {
+  const text = (added, fixed) => '# Changelog\n\n## [Unreleased]\n\n### Added\n\n' + added + '\n### Fixed\n\n' + fixed + '\n## [1.0.0]\n\n- First release.\n';
+  const fixture = behindRepository(t);
+  const { env, clone } = fixture;
+  const commit = (branch, content, message) => {
+    git(env, clone, 'switch', '--quiet', branch);
+    writeFileSync(join(clone, 'CHANGELOG.md'), content);
+    git(env, clone, 'add', 'CHANGELOG.md');
+    git(env, clone, 'commit', '--quiet', '-m', message);
+    git(env, clone, 'push', '--quiet', 'origin', branch);
+  };
+  commit('main', text(old, '- Old fix.\n'), 'Changelog');
+  git(env, clone, 'switch', '--quiet', 'feature');
+  git(env, clone, 'merge', '--quiet', '-m', 'Merge main', 'main');
+  commit('feature', text(mine, '- Old fix.\n'), 'My entry');
+  commit('main', text(old + '- Main.\n', '- Old fix.\n'), 'Main entry');
+  fixture.initialHead = pushFeature(fixture);
+  return { ...fixture, text };
+}
+
+test('--reviewed keeps an entry in its section of an unreleased changelog', (t) => {
+  const kept = unreleasedRepository(t);
+  const head = mergeMain(kept, { 'CHANGELOG.md': kept.text('- Old.\n- Main.\n- Mine.\n', '- Old fix.\n') });
+  const result = reviewedRun(kept, head);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(mergedAt(kept), [head]);
+
+  const moved = unreleasedRepository(t);
+  assertReviewAgain(moved, mergeMain(moved, { 'CHANGELOG.md': moved.text('- Old.\n- Main.\n', '- Old fix.\n- Mine.\n') }), 'another section');
+
+  const removed = unreleasedRepository(t, { old: '- Old.\n- Old.\n', mine: '- Old.\n' });
+  assertReviewAgain(removed, mergeMain(removed, { 'CHANGELOG.md': removed.text('- Old.\n- Main.\n', '- Old fix.\n') }), 'a branch that removes a line');
+});
+
+test('--reviewed asks for a new review when the changelog becomes executable', (t) => {
+  const fixture = conflictingRepository(t);
+  const { env, clone } = fixture;
+  git(env, clone, 'switch', '--quiet', 'feature');
+  spawnSync(realGit, ['merge', '--quiet', '--no-ff', '--no-commit', 'origin/main'], { cwd: clone, env });
+  writeFileSync(join(clone, 'CHANGELOG.md'), CHANGELOG_BOTH);
+  chmodSync(join(clone, 'CHANGELOG.md'), 0o755);
+  git(env, clone, 'add', '--all');
+  git(env, clone, 'commit', '--quiet', '-m', 'Merge main');
+  assertReviewAgain(fixture, pushFeature(fixture), 'mode 755');
 });
 
 test('--reviewed asks for a new review when main changed a file the branch deletes', (t) => {
@@ -772,27 +828,72 @@ test('--reviewed asks for a new review when a clean merge carries more than main
   assertReviewAgain(foreign, mergeMain(foreign, {}, 'unreviewed'), 'a merge of a branch that is not main');
 });
 
-test('--reviewed ignores a merge driver and a replace ref set in the clone', (t) => {
-  const driver = conflictingRepository(t, { alsoConflict: true });
-  const { env, clone } = driver;
-  const head = mergeMain(driver, { 'CHANGELOG.md': CHANGELOG_BOTH, 'app.txt': 'slipped in\n' });
-  git(env, clone, 'config', 'merge.sly.driver', 'printf "slipped in\\n" >%A');
-  writeFileSync(join(clone, '.git/info/attributes'), 'app.txt merge=sly\n');
-  assertReviewAgain(driver, head, 'merge driver');
+test('--reviewed stops a commit on top also with --update on a branch that is behind, and with --dry-run', (t) => {
+  for (const option of ['--update', '--dry-run']) {
+    const fixture = behindRepository(t);
+    git(fixture.env, fixture.clone, 'switch', '--quiet', 'feature');
+    git(fixture.env, fixture.clone, 'commit', '--quiet', '--allow-empty', '-m', 'Not reviewed');
+    const head = pushFeature(fixture);
+    const state = fixture.state();
+    state.pr.mergeStateStatus = option === '--update' ? 'BEHIND' : 'CLEAN';
+    writeFileSync(fixture.env.STUB_STATE, JSON.stringify({ ...state, initialHead: head }));
+    const result = reviewedRun(fixture, head, option);
+    assert.equal(result.status, 1, option);
+    assert.match(result.stderr, /REVIEW: /, option);
+    assert.equal(calls(fixture, 'pr', 'update-branch').length, 0, option);
+    assert.deepEqual(mergedAt(fixture), [], option);
+  }
+});
 
-  const replaced = behindRepository(t);
-  const plain = mergeMain(replaced);
-  git(replaced.env, replaced.clone, 'reset', '--quiet', '--hard', replaced.initialHead);
-  const sly = (() => {
-    git(replaced.env, replaced.clone, 'merge', '--quiet', '--no-ff', '--no-commit', 'origin/main');
-    writeFileSync(join(replaced.clone, 'other.txt'), 'slipped in\n');
-    git(replaced.env, replaced.clone, 'add', '--all');
-    git(replaced.env, replaced.clone, 'commit', '--quiet', '-m', 'Merge main');
-    git(replaced.env, replaced.clone, 'push', '--quiet', '--force', 'origin', 'feature');
-    return pushFeature(replaced);
-  })();
-  git(replaced.env, replaced.clone, 'replace', sly, plain);
-  assertReviewAgain(replaced, sly, 'replace ref');
+test('the proof takes main and every object from GitHub, whatever the clone says', (t) => {
+  const fixture = behindRepository(t);
+  const { env, clone, directory } = fixture;
+  const fake = join(directory, 'fake/acme/widgets.git');
+  git(env, directory, 'clone', '--quiet', '--bare', fixture.bare, fake);
+  git(env, clone, 'switch', '--quiet', '-c', 'fake-main', 'origin/main');
+  writeFileSync(join(clone, 'evil.txt'), 'not reviewed\n');
+  git(env, clone, 'add', 'evil.txt');
+  git(env, clone, 'commit', '--quiet', '-m', 'Not on main');
+  git(env, clone, 'push', '--quiet', fake, 'HEAD:main');
+  const sly = mergeMain(fixture, {}, 'fake-main');
+  git(env, clone, 'config', 'url.' + join(directory, 'fake') + '/.insteadOf', 'https://github.com/');
+  git(env, clone, 'remote', 'set-url', 'origin', fake);
+  assertReviewAgain(fixture, sly, 'main of another repository');
+});
+
+test('the proof ignores a merge driver of the account', (t) => {
+  const fixture = conflictingRepository(t, { alsoConflict: true });
+  const head = mergeMain(fixture, { 'CHANGELOG.md': CHANGELOG_BOTH, 'app.txt': 'slipped in\n' });
+  const attributes = join(fixture.directory, 'attributes');
+  writeFileSync(attributes, 'app.txt merge=sly\n');
+  writeFileSync(fixture.env.GIT_CONFIG_GLOBAL, readFileSync(fixture.env.GIT_CONFIG_GLOBAL, 'utf8')
+    + '[core]\n\tattributesFile = ' + attributes + '\n[merge "sly"]\n\tdriver = printf \'slipped in\\\\n\' >%A\n');
+  assertReviewAgain(fixture, head, 'merge driver');
+});
+
+test('--reviewed asks for a new review when a merge names a third parent', (t) => {
+  const fixture = behindRepository(t);
+  const { env, clone } = fixture;
+  const plain = mergeMain(fixture);
+  const first = git(env, clone, 'rev-parse', 'origin/main');
+  git(env, clone, 'switch', '--quiet', 'main');
+  writeFileSync(join(clone, 'fix.txt'), 'a fix on main\n');
+  git(env, clone, 'add', 'fix.txt');
+  git(env, clone, 'commit', '--quiet', '-m', 'Fix on main');
+  git(env, clone, 'push', '--quiet', 'origin', 'main');
+  const sly = git(env, clone, 'commit-tree', plain + '^{tree}', '-p', fixture.initialHead, '-p', first, '-p', 'main', '-m', 'Merge main');
+  git(env, clone, 'push', '--quiet', '--force', 'origin', sly + ':refs/heads/feature');
+  assertReviewAgain(fixture, sly, 'main without its fix, marked as merged');
+});
+
+test('--update and --reviewed refuse a pull request into another branch than the default one', (t) => {
+  for (const option of [['--update'], ['--reviewed', SHA_B]]) {
+    const fixture = setup(t, { pr: { baseRefName: 'stage' }, runs: { [SHA_A]: [{ id: 97, conclusion: 'success' }] } });
+    const result = fixture.run(['7', '--head', SHA_A, ...option]);
+    assert.equal(result.status, 1, option[0]);
+    assert.match(result.stderr, /goes into stage, not the default branch main/);
+    assert.deepEqual(mergedAt(fixture), []);
+  }
 });
 
 test('the script has no git invocation that merges, commits or pushes', () => {

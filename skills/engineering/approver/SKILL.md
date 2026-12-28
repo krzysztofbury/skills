@@ -33,13 +33,15 @@ A `VERDICT: PASS` on an earlier head still counts when only `main` was merged
 in since and CI is green on the new head. `agent-merge` proves the first and
 waits for the second, so run it instead of judging the diff yourself:
 
-- `--update`, for a branch that is behind now: it makes the update and checks
-  that it holds the plain merge.
+- `--update` belongs in every call. It does nothing to a branch that is up to
+  date; one that is behind, or falls behind while CI runs, it updates and checks
+  that the new head holds the plain merge.
 - `--reviewed <full SHA>`, for a branch updated before you came: it checks every
   commit since that head. Only a conflict in `CHANGELOG.md` may have been
   resolved by hand, with the pull request's own entry kept. Give the oldest
   head that a verdict or an owner's approval you rely on names, and add
-  `--dry-run` to get the answer before you decide.
+  `--dry-run` to get the answer before you decide. Take the full SHA from that
+  comment; a verdict that names only a short one counts for no other head.
 
 When it stops with `REVIEW:`, those verdicts do not count for this head. The
 same holds without `agent-merge`, and for a verdict older than a `CoS:` note
@@ -203,16 +205,16 @@ as usual. A repository policy can turn this off with a line saying so.
 ## Act
 
 Post one pull request comment. Its first line is exactly `APPROVE`,
-`ESCALATE` or `UPDATE`. Then two or three sentences why, the head SHA, and
-each issue goal as met or not met with how you know (for `UPDATE`, what
-`main` gained and whether it conflicts).
+`ESCALATE`, `UPDATE` or `UPDATE: review again`. Then two or three sentences
+why, the head SHA, and each issue goal as met or not met with how you know (for
+`UPDATE`, what `main` gained and whether it conflicts).
 
 - APPROVE: squash-merge that SHA before you post, so a later push cannot
   slip in unapproved and the comment says what happened. When
-  `agent-merge` is installed, run `agent-merge <N> --head <that SHA>`, with
-  `--update` when the branch is behind and `--reviewed <SHA>` when you rely on
-  an earlier head: it waits on that head's CI runs (none in a
-  repository without workflows) and merges only that SHA. Otherwise run
+  `agent-merge` is installed, run `agent-merge <N> --head <that SHA> --update`,
+  with `--reviewed <SHA>` when you rely on an earlier head: it waits on that
+  head's CI runs (none in a repository without workflows) and merges only that
+  SHA, or its own update of it. Otherwise run
   `gh pr merge <N> --squash --match-head-commit <that SHA>`, as one plain
   command with the SHA pasted in, except when the pull request's base
   branch holds `.agents/merge-allowlist` (`gh api
@@ -226,7 +228,9 @@ each issue goal as met or not met with how you know (for `UPDATE`, what
   `APPROVE`. The first line is then `UPDATE` when it printed `UPDATE:`, or when
   checks failed on the head its `--update` made (name the failed run: the
   developer fixes what `main` broke); `UPDATE: review again` when it printed
-  `REVIEW:`; and `ESCALATE` otherwise.
+  `REVIEW:`; and `ESCALATE` otherwise. When its `--update` made a new head
+  before it stopped, add the line `Only main merged since <SHA>` with the last
+  head that was reviewed, so the reviews are not lost with it.
 - APPROVE that relies on the owner's word, a standing exception or a verdict of
   an earlier head: name it, and link the comment it rests on.
 - ESCALATE: write for an owner who has not read the pull request. Right after
