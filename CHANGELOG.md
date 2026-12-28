@@ -20,10 +20,10 @@ section for that version becomes the GitHub release notes. See
 - `chief-of-staff`: builds the `Covers` lines of a pre-approval from the diff
   once a pull request is open, and asks about the merge for each issue when one
   go covers several.
-- `chief-of-staff`: when only owner checks are left after the last merge, files
-  them as their own issue and closes the build issue, instead of leaving the
-  build issue open in Blocked. An unattended pass that cannot close issues still
-  moves the card to Blocked.
+- `chief-of-staff`: closes an issue once its work is merged. Checks that only
+  the owner can do move to their own issue first, instead of keeping the build
+  issue open. An unattended pass that cannot close issues still moves the card
+  to Blocked.
 
 ## [6.0.1] - 2026-12-26
 
