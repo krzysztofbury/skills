@@ -222,12 +222,13 @@ specialist the diff needs, then `approver` once every review passed on the
 same head or carries over. Without that limit, start the specialists next to
 `reviewer`.
 
-A review **carries over** a merge of `main`. After an `UPDATE`, read the newest
-report in full, the developer's or the approver's: with a line `Only main
-merged since <SHA>`, every review that passed on that head still counts. Start
-the next one that has not passed, or `approver`, which proves the line before
-it merges. Without that line every review runs again, and so does every review
-older than your note that held the pull request for an overlap (above).
+A review **carries over** a merge of `main`. An `UPDATE` always goes to
+`developer` first. When the developer then reports `STATUS: READY`, read that
+report in full: with a line `Only main merged since <SHA>`, every review that
+passed on that head still counts. Start the next one that has not passed, or
+`approver`, which proves the line before it merges. Without that line every
+review runs again, and so does every review older than your note that held the
+pull request for an overlap (above).
 
 A diff needs `security-auditor` when it touches authentication, sessions,
 permissions, payments, secrets or `.env*`, parsing of outside input
@@ -250,8 +251,8 @@ waiting on the owner, so it does not go to Blocked: the owner's go still
 covers it. Keep it in Building with one `CoS:` note naming what it waits for.
 When every `Blocked by #N` it names is merged (or, for an issue, closed as
 completed), restart `developer` on the same branch, citing the merge; the
-reviews and the approver run on the new head as usual, so nothing the owner
-has not approved can merge. Move it to Blocked with a 🙋 line instead when a
+reviews that do not carry over (above) and the approver run on the new head, so
+nothing the owner has not approved can merge. Move it to Blocked with a 🙋 line instead when a
 dependency is closed without merging. A card already in Blocked only leaves
 on the owner's word.
 

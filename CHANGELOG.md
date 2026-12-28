@@ -34,8 +34,8 @@ stops there.
 
 - `agent-merge --update` checks GitHub's update in a temporary repository that
   it fetches from GitHub, and no longer trusts the remotes and objects of the
-  local clone. It needs no clone, and refuses a pull request into another
-  branch than the default one.
+  local clone. It needs no clone, and updates only a pull request into the
+  default branch.
 
 ## [6.1.0] - 2026-12-28
 

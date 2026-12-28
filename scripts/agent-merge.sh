@@ -46,8 +46,8 @@ Options:
   --dry-run          Report the plan; update and merge nothing.
 
 BEHIND and --reviewed fetch both branches from GitHub into a temporary
-repository to check the merges there, with git 2.38 or newer. --update and
---reviewed need a pull request into the default branch.
+repository to check the merges there, with git 2.38 or newer. Both need a pull
+request into the default branch.
 
 A run passes when it concludes success, skipped or neutral. Exits 0 when
 the pull request merged, or with --dry-run when no failed run, update or
@@ -215,6 +215,7 @@ update_branch() {
     exit 0
   fi
   local old=$head output parents expected tree committer
+  require_default_base
   output=$(gh_read pr update-branch "$pr" "${repo_args[@]}") || stop "gh pr update-branch $pr failed"
   output+=$(cat "$work/gh.stderr")
   printf '%s\n' "$output" >&2
@@ -243,24 +244,31 @@ update_branch() {
   say "updated #$pr from $base_ref: $old -> $head"
 }
 
-# Why: the proof trusts nothing an agent can write to. It fetches both branches
-# from GitHub into an empty repository, so no remote, object, replace ref or
-# merge driver of the clone reaches it, nor a merge setting of the account.
+# Why: the proof trusts nothing of the shared clone. It fetches both branches
+# into an empty repository, so no remote, object, replace ref or merge driver of
+# the clone reaches it, nor a merge setting of the account. The two commits it
+# compares are named by GitHub's API, so a redirected fetch cannot swap them.
 proof_git() {
   HOME="$work" XDG_CONFIG_HOME="$work" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 \
     git -C "$proof" "$@"
 }
 
 fetch_proof() {
+  local name
   if [[ -z "$proof" ]]; then
+    # Why: a GIT_DIR or GIT_CONFIG_COUNT of the caller would lead back into its own repository.
+    while IFS= read -r name; do unset "$name"; done < <(git rev-parse --local-env-vars)
     proof=$work/proof.git
-    git init --quiet --bare "$proof"
+    git init --quiet --bare --template= "$proof"
   fi
+  tip=$(gh_read api ${api_args[@]+"${api_args[@]}"} "repos/$slug/git/ref/heads/$base_ref" --jq '.object.sha') \
+    || stop "cannot read the tip of $base_ref; not merged"
+  [[ "$tip" =~ ^[0-9a-f]{40}$ ]] || stop "gh returned no SHA for $base_ref: $tip"
   git -C "$proof" -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --quiet --no-tags \
     "https://$host/$slug.git" "+refs/heads/$base_ref:refs/proof/base" "+refs/heads/$head_ref:refs/proof/head" >&2 \
     || stop "cannot fetch $base_ref and $head_ref of $slug"
   [[ "$(proof_git rev-parse refs/proof/head)" == "$head" ]] || stop "$head_ref of $slug is not at #$pr's head $head; the head moved again"
-  tip=$(proof_git rev-parse refs/proof/base)
+  proof_git cat-file -e "$tip^{commit}" 2>/dev/null || stop "the fetched $base_ref of $slug does not hold its tip $tip; try again"
   proof_git merge-tree --write-tree "$tip" "$tip" >/dev/null 2>&1 || stop "git merge-tree --write-tree does not work here; it needs git 2.38 or newer"
 }
 
@@ -269,7 +277,7 @@ fetch_proof() {
 require_default_base() {
   local default
   default=$(gh_read api ${api_args[@]+"${api_args[@]}"} "repos/$slug" --jq '.default_branch') || stop "cannot read the default branch of $slug"
-  [[ "$base_ref" == "$default" ]] || stop "#$pr goes into $base_ref, not the default branch $default, so --update and --reviewed prove nothing there"
+  [[ "$base_ref" == "$default" ]] || stop "#$pr goes into $base_ref, not the default branch $default, so a merge of $base_ref into it proves nothing"
 }
 
 conflict_stop() {
@@ -291,8 +299,9 @@ changelog_of() {
 same_entry() {
   LC_ALL=C awk '
     FNR == 1 { file++ }
-    { text[file, FNR] = $0; last[file] = FNR }
-    function version(line) { return line ~ /^## \[?v?[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*\]?( - [0-9-]+)?$/ }
+    # Why: awk compares lines that look like numbers as numbers, so 10 would equal 1e1.
+    { text[file, FNR] = $0 ""; last[file] = FNR }
+    function version(line) { return line ~ /^## \[?v?[0-9]+\.[0-9]+\.[0-9]+([-.]?(a|b|rc|alpha|beta|dev|pre|post)[.]?[0-9]+)?\]?( - [0-9-]+)?$/ }
     function block(old, new,   i) {
       size[new] = last[new] - last[old]
       if (size[new] <= 0) return 0
@@ -342,6 +351,7 @@ plain_merge() {
 check_reviewed() {
   local commit=$head parents ours theirs more
   [[ -n "$reviewed" && "$reviewed" != "$head" ]] || return 0
+  require_default_base
   fetch_proof
   while [[ "$commit" != "$reviewed" ]]; do
     parents=$(proof_git rev-list --parents -n 1 "$commit") || stop "cannot read commit $commit of #$pr"
@@ -495,7 +505,6 @@ pin_repository
 [[ -z "$pinned" || "$(lower "${repo_args[1]}")" == "$(lower "$pinned")" ]] || stop "#$pr resolves to ${repo_args[1]}, not the pinned $pinned; not merged"
 [[ "$cross_repo" == false ]] || stop "#$pr comes from a fork; agent-merge merges only branches of $slug"
 [[ -z "$expected_head" || "$head" == "$expected_head" ]] || stop "#$pr head is $head, not the expected $expected_head"
-if (( update )) || [[ -n "$reviewed" ]]; then require_default_base; fi
 if [[ "$pr_state" == OPEN ]]; then check_reviewed; fi
 for round in 1 2 3; do
   [[ "$pr_state" == OPEN ]] || stop "#$pr is $pr_state, not OPEN"
