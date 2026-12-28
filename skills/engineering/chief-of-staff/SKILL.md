@@ -183,14 +183,15 @@ still leave it wrong, so one of the two waits:
   note, `CoS: Review stays. Waits for #N to merge, overlap: <what>`, which counts
   as an open dependency. Once #N has merged, restart `developer` on the same
   branch to bring in `main`, and the reviews run on the new head. A pull request
-  that itself waits on the owner holds nothing.
+  that itself waits on the owner holds nothing. When #N closes without merging,
+  start the held review.
 
 Keep live runs within `max_parallel`, or within the runner's own limit
 when that is lower (a runner may allow one live run per project). Count them
 with the runner when it supports it (`agent-run running <repo>`). Each pass,
 fill free slots in this order: a `main-red` card, then work on cards already
 in Building or Review (a review, `approver`, a `developer` restart), then
-`developer` on Ready cards with no open `Blocked by #N`.
+`developer` on Ready cards with no unmet `Blocked by #N`.
 Choose the tier:
 
 | Work | Tier |
@@ -233,7 +234,8 @@ round. Count the CHANGES verdicts of every review role on the pull request
 together (reviewer, security-auditor, designer), and keep counting when you
 coordinate in an attended session yourself.
 
-A card that waits only for another issue or pull request to merge is not
+Apart from a review held for an overlap, which stays in Review (above), a card
+that waits only for another issue or pull request to merge is not
 waiting on the owner, so it does not go to Blocked: the owner's go still
 covers it. Keep it in Building with one `CoS:` note naming what it waits for.
 When every `Blocked by #N` it names is merged (or, for an issue, closed as
@@ -262,7 +264,8 @@ When only checks by the owner are left, hand them over:
    Put its card in Blocked with a `CoS:` comment whose 🙋 line names the first
    check. No role runs on it and the card stays there: after each answer, ask
    for the next check the same way. A failed check becomes a follow-up issue
-   (section 4). Close it once every check has a result.
+   (section 4), which takes over what waited for that check, as in step 2.
+   Close the checks issue once every check has a result.
 2. Closing #N releases what waits for it, so first point every open issue that
    needs one of these checks at the new issue, and add the new issue to the
    `Release:` issue that lists #N when a check has to pass before the release.
@@ -271,8 +274,9 @@ When only checks by the owner are left, hand them over:
    without `check-shipped`.
 
 An unattended pass that cannot close issues does none of these: it moves the
-card to Blocked with a 🙋 line naming the first check, and your next attended
-session hands the checks over.
+card to Blocked with a 🙋 line naming the first check, or asking to close #N when
+none is left. Your next attended session does the rest, the closing of a
+finished checks issue included.
 
 ## 3. Digest
 
