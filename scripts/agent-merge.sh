@@ -3,7 +3,8 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: agent-merge PR [--repo OWNER/NAME] [--head SHA [--update]] [--dry-run]
+Usage: agent-merge PR [--repo OWNER/NAME] [--head SHA [--update] [--reviewed SHA]]
+                   [--dry-run]
 
 Squash-merges one pull request of the repository (never a fork's) under rules
 that require an up-to-date branch, passing checks and signed commits:
@@ -34,10 +35,18 @@ Options:
   --update           With --head: bring a branch that is only behind up to
                      date as in step 2 and merge only the update commit this
                      run made. A conflict still stops with "UPDATE:".
+  --reviewed SHA     With --head: the reviews passed on SHA, an earlier head.
+                     Goes on only when nothing but the base branch was merged
+                     in since: every commit from the head back to SHA is a
+                     merge of the base that holds exactly what git makes of
+                     it. One conflict may be resolved by hand, CHANGELOG.md,
+                     when the pull request adds and removes the same lines
+                     there as before (blank lines and headings aside).
+                     Anything else stops with "REVIEW:".
   --dry-run          Report the plan; update and merge nothing.
 
-BEHIND needs the current directory inside a clone with a remote for the
-repository, and git 2.38 or newer, to check GitHub's update read-only.
+BEHIND and --reviewed need the current directory inside a clone with a remote
+for the repository, and git 2.38 or newer, to check the merges read-only.
 
 A run passes when it concludes success, skipped or neutral. Exits 0 when
 the pull request merged, or with --dry-run when no failed run, update or
@@ -74,16 +83,18 @@ EOF
 
 pr=
 expected_head=
+reviewed=
 dry_run=0
 update=0
 repo_args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --repo|--head)
+    --repo|--head|--reviewed)
       [[ $# -ge 2 && -n "$2" ]] || { usage >&2; exit 2; }
       case "$1" in
         --repo) repo_args=(--repo "$2") ;;
         --head) expected_head=$2 ;;
+        --reviewed) reviewed=$2 ;;
       esac
       shift 2
       ;;
@@ -100,6 +111,8 @@ done
 [[ -n "$pr" ]] || { usage >&2; exit 2; }
 [[ -z "$expected_head" || "$expected_head" =~ ^[0-9a-f]{40}$ ]] || { printf 'agent-merge: --head needs a full 40-character SHA\n' >&2; exit 2; }
 (( ! update )) || [[ -n "$expected_head" ]] || { printf 'agent-merge: --update needs --head\n' >&2; exit 2; }
+[[ -z "$reviewed" || "$reviewed" =~ ^[0-9a-f]{40}$ ]] || { printf 'agent-merge: --reviewed needs a full 40-character SHA\n' >&2; exit 2; }
+[[ -z "$reviewed" || -n "$expected_head" ]] || { printf 'agent-merge: --reviewed needs --head\n' >&2; exit 2; }
 pinned=${AGENT_MERGE_REPO:-}
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 if [[ -n "$pinned" ]]; then
@@ -119,6 +132,7 @@ export GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 NO_COLOR=1
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/agent-merge.XXXXXXXX")
 top=
+proof=
 
 say() { printf 'agent-merge: %s\n' "$*" >&2; }
 stop() { say "$*"; exit 1; }
@@ -251,7 +265,62 @@ find_remote() {
 }
 
 conflict_stop() {
-  stop "UPDATE: #$pr conflicts with $base_ref, so it cannot merge as it is. The developer must merge $base_ref into $head_ref and resolve the conflict by hand (never rebase or force-push), push, and have it reviewed again; agent-merge resolves no conflicts."
+  stop "UPDATE: #$pr conflicts with $base_ref, so it cannot merge as it is. The developer must merge $base_ref into $head_ref and resolve the conflict by hand (never rebase or force-push) and push; --reviewed then tells whether the reviews still count. agent-merge resolves no conflicts."
+}
+
+# The changelog lines a side adds (+n) or removes (-n) between two commits,
+# whatever their order. Headings may move on with the version.
+changelog_change() {
+  local old new
+  old=$(git -C "$proof" show "$1:CHANGELOG.md") && new=$(git -C "$proof" show "$2:CHANGELOG.md") || return 1
+  awk '
+    /^[[:space:]]*(#|$)/ { next }
+    { count[$0] += side }
+    END { for (line in count) if (count[line]) print count[line] "\t" line }
+  ' side=-1 <(printf '%s\n' "$old") side=1 <(printf '%s\n' "$new") | LC_ALL=C sort
+}
+
+# True when commit $1 holds what git makes of merging $3 into $2, or differs
+# from it only in a conflicted CHANGELOG.md that keeps the branch's own change.
+plain_merge() {
+  local commit=$1 ours=$2 theirs=$3 merged tree base before after
+  if merged=$(git -C "$proof" merge-tree --write-tree --name-only --no-messages "$ours" "$theirs"); then
+    [[ "${merged%%$'\n'*}" == "$(git -C "$proof" rev-parse "$commit^{tree}")" ]]
+    return
+  fi
+  tree=${merged%%$'\n'*}
+  [[ "$tree" =~ ^[0-9a-f]{40,64}$ && "${merged#*$'\n'}" == CHANGELOG.md ]] || return 1
+  [[ "$(git -C "$proof" diff-tree -r --name-only --no-renames "$tree" "$commit^{tree}")" == CHANGELOG.md ]] || return 1
+  base=$(git -C "$proof" merge-base "$ours" "$theirs") || return 1
+  before=$(changelog_change "$base" "$ours") && after=$(changelog_change "$theirs" "$commit") || return 1
+  [[ "$before" == "$after" ]]
+}
+
+# Why: the proof runs in a repository of its own that only borrows the
+# clone's objects, so no replace ref, merge driver or setting an agent left in
+# the shared clone can change what git makes of a merge.
+check_reviewed() {
+  local remote tip commit=$head parents ours theirs
+  [[ -n "$reviewed" && "$reviewed" != "$head" ]] || return 0
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || stop "run agent-merge inside a clone of the repository so it can check what was merged since $reviewed"
+  find_remote
+  git -C "$top" fetch --quiet --no-tags "$remote" \
+    "+refs/heads/$base_ref:refs/remotes/$remote/$base_ref" \
+    "+refs/heads/$head_ref:refs/remotes/$remote/$head_ref" >&2 || stop "git fetch $remote failed"
+  tip=$(git -C "$top" rev-parse "refs/remotes/$remote/$base_ref")
+  proof=$work/proof.git
+  git init --quiet --bare "$proof"
+  git -C "$top" rev-parse --path-format=absolute --git-path objects >"$proof/objects/info/alternates"
+  while [[ "$commit" != "$reviewed" ]]; do
+    parents=$(git -C "$proof" rev-list --parents -n 1 "$commit") || stop "cannot read commit $commit of #$pr"
+    read -r _ ours theirs _ <<<"$parents"
+    git -C "$proof" merge-base --is-ancestor "$theirs" "$tip" 2>/dev/null \
+      || stop "REVIEW: $commit is not a merge of $base_ref, so the reviews of $reviewed do not cover the head $head of #$pr. Review it again."
+    plain_merge "$commit" "$ours" "$theirs" \
+      || stop "REVIEW: $commit holds more than the merge of $theirs into $ours, so the reviews of $reviewed do not cover the head $head of #$pr. Review it again."
+    commit=$ours
+  done
+  say "only $base_ref was merged into #$pr since $reviewed, so its reviews still count"
 }
 
 # Why: GitHub counts skipped and neutral runs as passing required checks,
@@ -392,6 +461,7 @@ pin_repository
 [[ -z "$pinned" || "$(lower "${repo_args[1]}")" == "$(lower "$pinned")" ]] || stop "#$pr resolves to ${repo_args[1]}, not the pinned $pinned; not merged"
 [[ "$cross_repo" == false ]] || stop "#$pr comes from a fork; agent-merge merges only branches of $slug"
 [[ -z "$expected_head" || "$head" == "$expected_head" ]] || stop "#$pr head is $head, not the expected $expected_head"
+check_reviewed
 for round in 1 2 3; do
   [[ "$pr_state" == OPEN ]] || stop "#$pr is $pr_state, not OPEN"
   case "$merge_state" in

@@ -210,7 +210,11 @@ satisfied. A conflicted branch is yours to fix, since `agent-merge` resolves
 no conflicts: merge `main` into the branch by hand, resolve each conflict,
 `CHANGELOG.md` included, within the issue's intent, commit the merge, rerun
 the checks and push it as a new commit, never by rebasing or force-pushing.
-Then report again.
+Then report again. When the merge of `main` is all you did, and any conflict was
+in `CHANGELOG.md` alone with your own entry kept word for word, add the line
+`Only main merged since <full SHA of the head before it>`: the reviews that
+passed there then count for the new head. Leave it out after any other change,
+a fix for red CI included.
 
 When a problem cost you real time and the `retro` skill is installed, note it
 as its Notes section says before you write your final report, since a runner may

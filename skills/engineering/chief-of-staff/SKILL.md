@@ -48,13 +48,14 @@ its first line only:
 |---|---|
 | `PLAN: READY` | file each proposed child issue into Backlog with its `Blocked by #N`, keep the parent open as the tracker |
 | `PLAN: BLOCKED` | move to Blocked |
-| `STATUS: READY` | start `reviewer`, then move to Review |
+| `STATUS: READY` | start `reviewer`, or `approver` when the reviews carry over (section 2), then move to Review |
 | `STATUS: BLOCKED` | move to Blocked; when its only blocker is whole `Blocked by #N` lines and it has no 🙋 line, keep it in Building instead (see below) |
-| `VERDICT: PASS` | start the next review the diff needs that has not started yet, or `approver` once every review the diff needs has passed on this head |
+| `VERDICT: PASS` | start the next review the diff needs that has not started yet, or `approver` once every review the diff needs has passed on this head or carries over |
 | `VERDICT: CHANGES` | restart `developer` on the same branch (step down from `heavy` to `standard`, or `light` for trivial fixes, when the requested changes are localized), then back to Building |
 | `APPROVE` | check the PR is merged; move to Done, or, when the PR only says `Refs #N`, hand over the owner checks (end of section 2) |
 | `ESCALATE` | move to Blocked |
-| `UPDATE` | start `developer` (light) to bring the branch up to date with `main`, then back to Building; reviews start again on the new head |
+| `UPDATE` | start `developer` (light) to bring the branch up to date with `main`, then back to Building |
+| `UPDATE: review again` | start `reviewer` on the new head, then the other reviews the diff needs; the card stays in Review |
 | `DEPLOY: DONE` | move to Done |
 | `DEPLOY: BLOCKED` | move to Blocked |
 | `Retro:` | nothing; older retros commented, today's only take notes (see Boundaries) |
@@ -182,9 +183,9 @@ still leave it wrong, so one of the two waits:
   review of the one further from merging. Its card stays in Review with one
   note, `CoS: Review stays. Waits for #N to merge, overlap: <what>`, which counts
   as an open dependency. Once #N has merged, restart `developer` on the same
-  branch to bring in `main`, and the reviews run on the new head. A pull request
-  that itself waits on the owner holds nothing. When #N closes without merging,
-  start the held review.
+  branch to bring in `main`, and every review runs on the new head. A pull
+  request that itself waits on the owner holds nothing. When #N closes without
+  merging, start the held review.
 
 Keep live runs within `max_parallel`, or within the runner's own limit
 when that is lower (a runner may allow one live run per project). Count them
@@ -218,7 +219,16 @@ next pass. Any other start error is a failed run.
 
 Under a one-run limit reviews go one at a time: `reviewer`, then each
 specialist the diff needs, then `approver` once every review passed on the
-same head. Without that limit, start the specialists next to `reviewer`.
+same head or carries over. Without that limit, start the specialists next to
+`reviewer`.
+
+A review **carries over** a merge of `main`. When the developer reports
+`STATUS: READY` after an `UPDATE`, read the whole report: with a line
+`Only main merged since <SHA>`, every review that passed on that head, or
+carried over to it, still counts, so start the next one that has not passed, or
+`approver`, which proves the line before it merges. Without that line every review runs again. They also
+run again when you held the pull request for an overlap (above).
+
 A diff needs `security-auditor` when it touches authentication, sessions,
 permissions, payments, secrets or `.env*`, parsing of outside input
 (handlers, uploads, webhooks, URL fetches), manifests or lockfiles,

@@ -645,6 +645,156 @@ test('a pull request that starts to conflict while checks run stops with UPDATE'
   }
 });
 
+// Merges main into feature by hand as a developer does, with these files written before the commit, and pushes it.
+function mergeMain(fixture, files = {}, from = 'origin/main') {
+  const { env, clone } = fixture;
+  git(env, clone, 'switch', '--quiet', 'feature');
+  spawnSync(realGit, ['merge', '--quiet', '--no-ff', '--no-commit', from], { cwd: clone, env });
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(clone, name), content);
+  git(env, clone, 'add', '--all');
+  git(env, clone, 'commit', '--quiet', '-m', 'Merge main');
+  return pushFeature(fixture);
+}
+
+function pushFeature({ env, clone, remoteHead }) {
+  git(env, clone, 'push', '--quiet', 'origin', 'feature');
+  const state = JSON.parse(readFileSync(env.STUB_STATE, 'utf8'));
+  state.runsForPushedHead = [{ id: 95, conclusion: 'success' }];
+  writeFileSync(env.STUB_STATE, JSON.stringify(state));
+  return remoteHead();
+}
+
+const CHANGELOG_BOTH = '# Changelog\n\n## [1.3.0]\n\n- Feature entry.\n\n## [1.1.0]\n\n- Main entry.\n\n## [1.0.0]\n\n- First release.\n';
+const reviewedRun = (fixture, head, ...more) => fixture.run(['7', '--head', head, '--reviewed', fixture.initialHead, ...more], { cwd: fixture.clone });
+
+function assertReviewAgain(fixture, head, message) {
+  const result = reviewedRun(fixture, head);
+  assert.equal(result.status, 1, message);
+  assert.match(result.stderr, /REVIEW: .* so the reviews of [0-9a-f]{40} do not cover the head [0-9a-f]{40} of #7/, message);
+  assert.deepEqual(mergedAt(fixture), [], message);
+  assertCleanTemp(fixture);
+}
+
+test('--reviewed merges a head that only merged main since the reviews', (t) => {
+  const fixture = behindRepository(t);
+  mergeMain(fixture);
+  git(fixture.env, fixture.clone, 'switch', '--quiet', 'main');
+  git(fixture.env, fixture.clone, 'commit', '--quiet', '--allow-empty', '-m', 'Main moves again');
+  git(fixture.env, fixture.clone, 'push', '--quiet', 'origin', 'main');
+  const head = mergeMain(fixture);
+  const result = reviewedRun(fixture, head);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /only main was merged into #7 since/);
+  assert.deepEqual(calls(fixture, 'run', 'watch').map((c) => c[2]), ['95']);
+  assert.deepEqual(mergedAt(fixture), [head]);
+  assertCleanTemp(fixture);
+});
+
+test('--reviewed with --update also brings in what main gained after the developer merged it', (t) => {
+  const fixture = behindRepository(t);
+  const merged = mergeMain(fixture);
+  git(fixture.env, fixture.clone, 'switch', '--quiet', 'main');
+  git(fixture.env, fixture.clone, 'commit', '--quiet', '--allow-empty', '-m', 'Main moves again');
+  git(fixture.env, fixture.clone, 'push', '--quiet', 'origin', 'main');
+  const state = fixture.state();
+  state.initialHead = merged;
+  state.pr.mergeStateStatus = 'BEHIND';
+  writeFileSync(fixture.env.STUB_STATE, JSON.stringify(state));
+  const result = reviewedRun(fixture, merged, '--update');
+  assert.equal(result.status, 0, result.stderr);
+  const head = fixture.remoteHead();
+  assert.equal(fixture.remote('rev-parse', head + '^1'), merged);
+  assert.deepEqual(mergedAt(fixture), [head]);
+});
+
+test('--reviewed at the head itself needs no proof', (t) => {
+  const fixture = setup(t, { runs: { [SHA_A]: [{ id: 96, conclusion: 'success' }] } });
+  const result = fixture.run(['7', '--head', SHA_A, '--reviewed', SHA_A]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fixture.gitLog(), '');
+});
+
+test('--reviewed accepts a changelog conflict that keeps both entries under a new version', (t) => {
+  const fixture = conflictingRepository(t);
+  const head = mergeMain(fixture, { 'CHANGELOG.md': CHANGELOG_BOTH });
+  const result = reviewedRun(fixture, head);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(mergedAt(fixture), [head]);
+});
+
+test('--reviewed asks for a new review when a conflict was resolved in any other way', (t) => {
+  for (const [message, files, options] of [
+    ['own entry reworded', { 'CHANGELOG.md': CHANGELOG_BOTH.replace('Feature entry', 'Better entry') }],
+    ['own entry lost', { 'CHANGELOG.md': CHANGELOG_BOTH.replace('- Feature entry.\n', '') }],
+    ['main entry lost', { 'CHANGELOG.md': CHANGELOG_BOTH.replace('- Main entry.\n', '') }],
+    ['conflict markers left', {}],
+    ['another file changed as well', { 'CHANGELOG.md': CHANGELOG_BOTH, 'app.txt': 'slipped in\n' }],
+    ['another file added', { 'CHANGELOG.md': CHANGELOG_BOTH, 'new.txt': 'slipped in\n' }],
+    ['a conflict in code', { 'CHANGELOG.md': CHANGELOG_BOTH, 'app.txt': 'main version\n' }, { alsoConflict: true }],
+  ]) {
+    const fixture = conflictingRepository(t, options);
+    assertReviewAgain(fixture, mergeMain(fixture, files), message);
+  }
+});
+
+test('--reviewed asks for a new review when main changed a file the branch deletes', (t) => {
+  const fixture = conflictingRepository(t, { alsoConflict: true });
+  const { env, clone } = fixture;
+  git(env, clone, 'switch', '--quiet', 'feature');
+  git(env, clone, 'rm', '--quiet', 'app.txt');
+  git(env, clone, 'commit', '--quiet', '-m', 'Delete the app');
+  fixture.initialHead = pushFeature(fixture);
+  const head = mergeMain(fixture, { 'CHANGELOG.md': CHANGELOG_BOTH, 'app.txt': 'main version\n' });
+  assertReviewAgain(fixture, head, 'the deleted file is back');
+});
+
+test('--reviewed asks for a new review when a clean merge carries more than main', (t) => {
+  const changed = behindRepository(t);
+  assertReviewAgain(changed, mergeMain(changed, { 'other.txt': 'slipped in\n' }), 'main file edited in the merge');
+
+  const committed = behindRepository(t);
+  mergeMain(committed);
+  writeFileSync(join(committed.clone, 'feature.txt'), 'more\n');
+  git(committed.env, committed.clone, 'commit', '--quiet', '-am', 'One more change');
+  assertReviewAgain(committed, pushFeature(committed), 'a commit on top');
+
+  const buried = behindRepository(t);
+  git(buried.env, buried.clone, 'switch', '--quiet', 'feature');
+  writeFileSync(join(buried.clone, 'feature.txt'), 'more\n');
+  git(buried.env, buried.clone, 'commit', '--quiet', '-am', 'One more change');
+  assertReviewAgain(buried, mergeMain(buried), 'a commit below the merge');
+
+  const foreign = behindRepository(t);
+  git(foreign.env, foreign.clone, 'switch', '--quiet', '-c', 'unreviewed');
+  writeFileSync(join(foreign.clone, 'unreviewed.txt'), 'not on main\n');
+  git(foreign.env, foreign.clone, 'add', 'unreviewed.txt');
+  git(foreign.env, foreign.clone, 'commit', '--quiet', '-m', 'Not on main');
+  assertReviewAgain(foreign, mergeMain(foreign, {}, 'unreviewed'), 'a merge of a branch that is not main');
+});
+
+test('--reviewed ignores a merge driver and a replace ref set in the clone', (t) => {
+  const driver = conflictingRepository(t, { alsoConflict: true });
+  const { env, clone } = driver;
+  const head = mergeMain(driver, { 'CHANGELOG.md': CHANGELOG_BOTH, 'app.txt': 'slipped in\n' });
+  git(env, clone, 'config', 'merge.sly.driver', 'printf "slipped in\\n" >%A');
+  writeFileSync(join(clone, '.git/info/attributes'), 'app.txt merge=sly\n');
+  assertReviewAgain(driver, head, 'merge driver');
+
+  const replaced = behindRepository(t);
+  const plain = mergeMain(replaced);
+  git(replaced.env, replaced.clone, 'reset', '--quiet', '--hard', replaced.initialHead);
+  const sly = (() => {
+    git(replaced.env, replaced.clone, 'merge', '--quiet', '--no-ff', '--no-commit', 'origin/main');
+    writeFileSync(join(replaced.clone, 'other.txt'), 'slipped in\n');
+    git(replaced.env, replaced.clone, 'add', '--all');
+    git(replaced.env, replaced.clone, 'commit', '--quiet', '-m', 'Merge main');
+    git(replaced.env, replaced.clone, 'push', '--quiet', '--force', 'origin', 'feature');
+    return pushFeature(replaced);
+  })();
+  git(replaced.env, replaced.clone, 'replace', sly, plain);
+  assertReviewAgain(replaced, sly, 'replace ref');
+});
+
 test('the script has no git invocation that merges, commits or pushes', () => {
   const source = readFileSync(script, 'utf8');
   const writes = source.split('\n').filter((line) => /\bgit\b(\s+-C\s+\S+)?\s+(push|commit|merge|rebase|worktree)(?![-\w])/.test(line));
@@ -700,7 +850,8 @@ test('AGENT_MERGE_WATCH_SECONDS sets how often a run is refreshed, and only a po
 
 test('usage errors exit 2 and --help exits 0', (t) => {
   const fixture = setup(t, {});
-  for (const args of [[], ['seven'], ['7', '--union', 'CHANGELOG.md'], ['7', '--head', 'abc123'], ['7', '8'], ['7', '--update']]) {
+  for (const args of [[], ['seven'], ['7', '--union', 'CHANGELOG.md'], ['7', '--head', 'abc123'], ['7', '8'], ['7', '--update'],
+    ['7', '--reviewed', SHA_A], ['7', '--head', SHA_A, '--reviewed', 'abc123'], ['7', '--head', SHA_A, '--reviewed']]) {
     assert.equal(fixture.run(args).status, 2, args.join(' '));
   }
   const help = fixture.run(['--help']);

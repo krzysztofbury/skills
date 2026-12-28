@@ -22,7 +22,9 @@ optional overlay (`--rules-overlay`).
   that wrote it, without being asked; add `security-auditor` when it touches
   authentication, sessions, permissions, secrets, dependencies or lockfiles,
   CI workflows or infrastructure, and `designer` when it changes UI. Merge
-  only after every review passed on the same head SHA.
+  only after every review passed on the same head SHA, or on an earlier one
+  when `agent-merge` proves that only the base branch was merged in since
+  (`--update`, `--reviewed SHA`).
 - Merge with `agent-merge <N> --head <reviewed SHA>` when it is installed
   (`~/.local/bin`): it waits on CI by run ID and merges only that head,
   and in a repository without workflows it merges that head at once.
