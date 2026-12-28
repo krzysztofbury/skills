@@ -52,7 +52,7 @@ its first line only:
 | `STATUS: BLOCKED` | move to Blocked; when its only blocker is whole `Blocked by #N` lines and it has no 🙋 line, keep it in Building instead (see below) |
 | `VERDICT: PASS` | start the next review the diff needs that has not started yet, or `approver` once every review the diff needs has passed on this head |
 | `VERDICT: CHANGES` | restart `developer` on the same branch (step down from `heavy` to `standard`, or `light` for trivial fixes, when the requested changes are localized), then back to Building |
-| `APPROVE` | check the PR is merged; move to Done, or to Blocked when the PR only says `Refs #N` |
+| `APPROVE` | check the PR is merged; move to Done, or, when the PR only says `Refs #N`, hand over the owner checks (end of section 2) |
 | `ESCALATE` | move to Blocked |
 | `UPDATE` | start `developer` (light) to bring the branch up to date with `main`, then back to Building; reviews start again on the new head |
 | `DEPLOY: DONE` | move to Done |
@@ -141,6 +141,14 @@ Covers:
 - docs/API.md: the new read-only route GET /v1/routines
 ```
 
+Name what the work changes, not what the issue is for: a change that no line
+names comes back to the owner. While no pull request is open, take the lines
+from the escalation items the plan or the issue already shows. Once one is
+open, take them from its diff, one line for each change to something the policy
+reserves; the `Escalation items:` list in the developer's report is the start.
+When one go covers several issues or an order of work, ask about the merge for
+each issue that will escalate.
+
 Post a new comment instead of editing one: an edited one does not count.
 Never write it without the owner's yes to those very lines, and never offer it
 for money, login and access, secrets, private data, database migrations or
@@ -157,6 +165,16 @@ label is its go: move it to Ready, keep the label, and say so in your
 
 A Ready card whose `Blocked by #N` issue is still open stays in Ready and is
 not started; it does not move to Blocked, which is only for the owner.
+
+Two issues **overlap** when they change the same lines or the same formal
+model, or when one changes a contract the other reads (an API, a message kind,
+a rule that several sessions follow). Git can merge an overlap cleanly and
+still leave it wrong. Before you ask for a go, compare the issue with the open
+issues and pull requests, and put a whole `Blocked by #N` line into the body of
+the one that can wait. When the overlap shows only once both pull requests are
+open, let the one closer to merging go first and hold the next review of the
+other as a card that waits for a merge (below). Do not hold it for a pull
+request that itself waits on the owner.
 
 Keep live runs within `max_parallel`, or within the runner's own limit
 when that is lower (a runner may allow one live run per project). Count them
@@ -221,11 +239,24 @@ a provider usage limit, say) counts as live. When a card in Building or
 Review has no live run, no open dependency, no refused start to try again
 and no first line you can act on, the run ended without a report you can
 see: move it to Blocked with a 🙋 line that names the role, the run and what
-is missing, instead of a note that it stays where it is. When an `APPROVE`d
-pull request that only says `Refs #N` is merged, the issue's remaining check
-is the owner's: move the card to Blocked with a 🙋 line naming that check
-from the issue or the pull request; the owner closes the issue when it
-passes.
+is missing, instead of a note that it stays where it is.
+
+An issue is **built** when its merged pull requests only say `Refs #N`, none is
+open, and what is left are checks only the owner can do. It can sit in any
+column, Backlog included. Hand those checks over:
+
+1. File one issue titled `Owner checks for #N`, with every check that has no
+   recorded result copied word for word from the issue and its pull requests.
+   Add it to the board in Blocked with a 🙋 line naming the first check. No role
+   runs on it; the owner closes it when the checks pass.
+2. Point every open issue that waits on one of these checks at the new issue
+   (its `Blocked by #N` line), before closing #N releases it.
+3. Close #N with a comment that links the new issue, and move its card to Done
+   without `check-shipped`.
+
+An unattended pass that cannot close issues does none of these: it moves the
+card to Blocked with a 🙋 line naming the first check, and your next attended
+session hands the checks over.
 
 ## 3. Digest
 

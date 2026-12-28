@@ -5,6 +5,26 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [6.1.0] - 2026-12-28
+
+### Added
+
+- `developer`: proves each claim in the pull request at the place where it comes
+  true (the real trigger, the code that reads the event, every call site, the
+  document it cites), and lists the `Escalation items:` of the final diff in `STATUS: READY`.
+- `chief-of-staff`: orders issues that overlap with a `Blocked by #N` line, or
+  holds the next review of one until the other has merged.
+
+### Changed
+
+- `chief-of-staff`: builds the `Covers` lines of a pre-approval from the diff
+  once a pull request is open, and asks about the merge for each issue when one
+  go covers several.
+- `chief-of-staff`: when only owner checks are left after the last merge, files
+  them as their own issue and closes the build issue, instead of leaving the
+  build issue open in Blocked. An unattended pass that cannot close issues still
+  moves the card to Blocked.
+
 ## [6.0.1] - 2026-12-26
 
 ### Changed
