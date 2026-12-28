@@ -210,12 +210,12 @@ update_allowed() {
 }
 
 update_branch() {
+  require_default_base
   if (( dry_run )); then
     printf 'Would run gh pr update-branch %s (#%s is behind %s), then wait for checks on the new head and merge it.\n' "$pr" "$pr" "$base_ref"
     exit 0
   fi
   local old=$head output parents expected tree committer
-  require_default_base
   output=$(gh_read pr update-branch "$pr" "${repo_args[@]}") || stop "gh pr update-branch $pr failed"
   output+=$(cat "$work/gh.stderr")
   printf '%s\n' "$output" >&2
@@ -256,8 +256,8 @@ proof_git() {
 fetch_proof() {
   local name
   if [[ -z "$proof" ]]; then
-    # Why: a GIT_DIR or GIT_CONFIG_COUNT of the caller would lead back into its own repository.
-    while IFS= read -r name; do unset "$name"; done < <(git rev-parse --local-env-vars)
+    # Why: a GIT_DIR, GIT_CONFIG_COUNT or GIT_ATTR_SOURCE of the caller would change how the proof merges.
+    while IFS= read -r name; do unset "$name"; done < <(git rev-parse --local-env-vars; echo GIT_ATTR_SOURCE)
     proof=$work/proof.git
     git init --quiet --bare --template= "$proof"
   fi

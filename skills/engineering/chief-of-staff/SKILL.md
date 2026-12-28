@@ -222,7 +222,7 @@ specialist the diff needs, then `approver` once every review passed on the
 same head or carries over. Without that limit, start the specialists next to
 `reviewer`.
 
-A review **carries over** a merge of `main`. An `UPDATE` always goes to
+A review **carries over** a merge of `main`. A bare `UPDATE` always goes to
 `developer` first. When the developer then reports `STATUS: READY`, read that
 report in full: with a line `Only main merged since <SHA>`, every review that
 passed on that head still counts. Start the next one that has not passed, or

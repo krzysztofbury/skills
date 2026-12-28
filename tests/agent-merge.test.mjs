@@ -887,6 +887,19 @@ test('the proof ignores a merge driver of the account', (t) => {
   assertReviewAgain(fixture, head, 'merge driver');
 });
 
+test('the proof ignores merge attributes that the caller names', (t) => {
+  const fixture = conflictingRepository(t, { alsoConflict: true });
+  const { env, clone } = fixture;
+  git(env, clone, 'switch', '--quiet', 'feature');
+  writeFileSync(join(clone, '.gitattributes'), 'app.txt merge=union\n');
+  git(env, clone, 'add', '.gitattributes');
+  git(env, clone, 'commit', '--quiet', '-m', 'Attributes');
+  fixture.initialHead = pushFeature(fixture);
+  const head = mergeMain(fixture, { 'CHANGELOG.md': CHANGELOG_BOTH, 'app.txt': 'feature version\nmain version\n' });
+  env.GIT_ATTR_SOURCE = fixture.initialHead;
+  assertReviewAgain(fixture, head, 'a conflict in code that union hides');
+});
+
 test('--reviewed asks for a new review when a merge names a third parent', (t) => {
   const fixture = behindRepository(t);
   const { env, clone } = fixture;
@@ -903,7 +916,7 @@ test('--reviewed asks for a new review when a merge names a third parent', (t) =
 });
 
 test('a merge of another branch than the default one proves nothing', (t) => {
-  for (const [mergeStateStatus, ...option] of [['BEHIND', '--update'], ['CLEAN', '--reviewed', SHA_B]]) {
+  for (const [mergeStateStatus, ...option] of [['BEHIND', '--update'], ['BEHIND', '--update', '--dry-run'], ['CLEAN', '--reviewed', SHA_B]]) {
     const fixture = setup(t, { pr: { baseRefName: 'stage', mergeStateStatus }, runs: { [SHA_A]: [{ id: 97, conclusion: 'success' }] } });
     const result = fixture.run(['7', '--head', SHA_A, ...option]);
     assert.equal(result.status, 1, option[0]);
