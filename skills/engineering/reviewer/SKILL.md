@@ -70,7 +70,7 @@ Post one pull request comment. Its first line is exactly `VERDICT: PASS` or
 `VERDICT: CHANGES`, so a coordinator can act on it without reading further.
 Then:
 
-- the head SHA you reviewed;
+- the full head SHA you reviewed;
 - for CHANGES: numbered, concrete findings with file and line, each one a
   thing the developer can fix;
 - `Nits:` wording, naming or style the developer may fix in passing, or

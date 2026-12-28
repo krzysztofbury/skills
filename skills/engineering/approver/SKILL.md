@@ -1,6 +1,6 @@
 ---
 name: approver
-description: Approver role, the final gate for one pull request after its reviews pass - decide APPROVE (squash-merge it now, no human looking), ESCALATE (hand it to the owner) or UPDATE (send a branch that is behind main back first), using the repository's escalation policy. Use whenever an agent must decide whether a reviewed pull request can merge on its own, in any harness. Not for reviewing code (reviewer) or writing it (developer).
+description: Approver role, the final gate for one pull request after its reviews pass - decide APPROVE (squash-merge it now, no human looking), ESCALATE (hand it to the owner) or UPDATE (send back a branch that conflicts with main or needs its reviews again), using the repository's escalation policy. Use whenever an agent must decide whether a reviewed pull request can merge on its own, in any harness. Not for reviewing code (reviewer) or writing it (developer).
 ---
 
 # Approver
@@ -20,20 +20,40 @@ yourself. You never edit code.
 
 ## Up to date first
 
-When `mergeStateStatus` is `BEHIND` or `DIRTY` (conflicts), or a merge you
-attempt is refused for being behind, nothing on this head can land: an
-approval would be refused and an owner's approval would name a head that is
-about to change. Report `UPDATE` instead of deciding, whatever the escalation
-policy says; the developer updates the branch, the reviews run on the new
-head, and you decide then (an owner's approval can carry over, see The
-owner's word).
+- `DIRTY` (conflicts): nothing on this head can land. Report `UPDATE` instead
+  of deciding, whatever the escalation policy says; the developer merges
+  `main`, and you decide on the new head.
+- `BEHIND`: decide on this head as usual. An approval updates the branch and
+  merges it in one step (see Act), and an owner's approval of this head carries
+  over. Without `agent-merge`, report `UPDATE` as for a conflict.
+
+## Reviews of an earlier head
+
+A `VERDICT: PASS` on an earlier head still counts when only `main` was merged
+in since and CI is green on the new head. `agent-merge` proves the first and
+waits for the second, so run it instead of judging the diff yourself:
+
+- `--update` belongs in every call. It does nothing to a branch that is up to
+  date; one that is behind, or falls behind while CI runs, it updates and checks
+  that the new head holds the plain merge.
+- `--reviewed <full SHA>`, for a branch updated before you came: it checks every
+  commit since that head. Only a conflict in `CHANGELOG.md` may have been
+  resolved by hand, with the pull request's own entry kept. Give the oldest
+  head that a verdict or an owner's approval you rely on names, and add
+  `--dry-run` to get the answer before you decide. Take the full SHA from that
+  comment; a verdict that names only a short one counts for no other head.
+
+When it stops with `REVIEW:`, those verdicts do not count for this head. The
+same holds without `agent-merge`, and for a verdict older than a `CoS:` note
+that held the pull request for an overlap: there a clean merge proves nothing.
 
 ## Decide
 
 APPROVE only if all of these hold:
 
-- The latest review verdict is `VERDICT: PASS` for the current head SHA, and
-  no note in it describes a real problem.
+- The latest verdict of every review the diff needs is `VERDICT: PASS`, for the
+  current head SHA or an earlier one that still counts, and no note in it
+  describes a real problem.
 - Every goal and check in the issue is met, with evidence you find
   convincing. Spot-check at least one yourself.
 - Required CI is green on the current head commit, and the pull request is
@@ -64,31 +84,9 @@ such as `Owner: approve <full head SHA>`, settles those the `ESCALATE` comment
 for that SHA put to the owner.
 
 **Approval of an earlier head** still counts, as if it named the current one,
-when the comment holds that head's full SHA, only `main` was merged into the
-branch since, and the reviews and CI passed again on the new head. Prove it
-with git instead of reading the diff. Run `git fetch origin` first, then walk
-back from the head by first parent to the approved head. Every commit `M` on
-the way must be a merge whose second parent is on `main`, and must hold
-exactly what git makes of that merge:
-
-```bash
-git merge-base --is-ancestor M^2 origin/main
-git merge-tree --write-tree M^1 M^2     # exit 0; its first line is a tree
-git rev-parse 'M^{tree}'                # the same tree
-```
-
-One conflict may have been resolved by hand: `CHANGELOG.md`.
-`git merge-tree` then exits 1, and both of these must list `CHANGELOG.md`
-alone, since a file one side deleted shows only in the first:
-
-```bash
-git merge-tree --write-tree --name-only --no-messages M^1 M^2   # after its first line
-git diff --name-only <its tree> M
-```
-
-The file must keep this pull request's own entry word for word (its version
-heading may move on) and gain only the entries `main` brought. Any other
-commit or conflict needs a new approval.
+when the comment holds that head's full SHA and `agent-merge` proves that only
+`main` was merged in since (Reviews of an earlier head). Anything else needs a
+new approval.
 
 **Pre-approval.** The owner's go on an issue can also cover the merge. It is a
 comment on the linked issue in this form:
@@ -207,15 +205,16 @@ as usual. A repository policy can turn this off with a line saying so.
 ## Act
 
 Post one pull request comment. Its first line is exactly `APPROVE`,
-`ESCALATE` or `UPDATE`. Then two or three sentences why, the head SHA, and
-each issue goal as met or not met with how you know (for `UPDATE`, what
-`main` gained and whether it conflicts).
+`ESCALATE`, `UPDATE` or `UPDATE: review again`. Then two or three sentences
+why, the head SHA, and each issue goal as met or not met with how you know (for
+`UPDATE`, what `main` gained and whether it conflicts).
 
 - APPROVE: squash-merge that SHA before you post, so a later push cannot
   slip in unapproved and the comment says what happened. When
-  `agent-merge` is installed, run `agent-merge <N> --head <that SHA>`,
-  without `--update`: it waits on that head's CI runs (none in a
-  repository without workflows) and merges only that SHA. Otherwise run
+  `agent-merge` is installed, run `agent-merge <N> --head <that SHA> --update`,
+  with `--reviewed <SHA>` when you rely on an earlier head: it waits on that
+  head's CI runs (none in a repository without workflows) and merges only that
+  SHA, or its own update of it. Otherwise run
   `gh pr merge <N> --squash --match-head-commit <that SHA>`, as one plain
   command with the SHA pasted in, except when the pull request's base
   branch holds `.agents/merge-allowlist` (`gh api
@@ -226,10 +225,14 @@ each issue goal as met or not met with how you know (for `UPDATE`, what
   request merged at that SHA. When it stops instead (`UPDATE:`, failed
   checks, a fork, a moved head, a refused merge, any exit other than 0),
   merge nothing by other means and post its stop line in place of
-  `APPROVE`, under the first line `UPDATE` when it printed `UPDATE:` and
-  `ESCALATE` otherwise.
-- APPROVE that relies on the owner's word or a standing exception: name it, and
-  link the comment it rests on.
+  `APPROVE`. The first line is then `UPDATE` when it printed `UPDATE:`, or when
+  checks failed on the head its `--update` made (name the failed run: the
+  developer fixes what `main` broke); `UPDATE: review again` when it printed
+  `REVIEW:`; and `ESCALATE` otherwise. When its `--update` made a new head
+  before it stopped, add the line `Only main merged since <SHA>` with the last
+  head that was reviewed, so the reviews are not lost with it.
+- APPROVE that relies on the owner's word, a standing exception or a verdict of
+  an earlier head: name it, and link the comment it rests on.
 - ESCALATE: write for an owner who has not read the pull request. Right after
   the first line put these four, each short and in plain words:
 
@@ -249,8 +252,8 @@ each issue goal as met or not met with how you know (for `UPDATE`, what
   `agent-merge` stopped, its stop line comes first, then these four. Do not
   merge, move the card or add labels; the coordinator moves it to Blocked
   from your first line.
-- UPDATE: do not merge; the coordinator sends the branch back to the
-  developer from your first line.
+- UPDATE: do not merge; from your first line the coordinator sends the branch
+  back to the developer, or to the reviewers after `UPDATE: review again`.
 
 When a problem cost you real time and the `retro` skill is installed, note it
 as its Notes section says before you write your final report, since a runner may

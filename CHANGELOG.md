@@ -5,6 +5,38 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [7.0.0] - 2026-12-28
+
+A pull request that only fell behind `main` keeps its reviews. If a runner of
+yours refuses `agent-merge --update` to the approver, allow it, or the approver
+stops there.
+
+### Added
+
+- `agent-merge --reviewed SHA`: goes on only when nothing but the base branch
+  was merged in since the reviewed head. Each merge must hold exactly what git
+  makes of it; only a conflict in `CHANGELOG.md` may be resolved by hand, with
+  the pull request's own entry unchanged and in its place.
+
+### Changed
+
+- `approver`: decides on a branch that is behind and merges it with
+  `agent-merge --update`, instead of sending it back. Reviews and an owner's
+  approval of an earlier head count when `agent-merge` proves that only `main`
+  was merged in and CI is green. `UPDATE: review again` asks for new reviews.
+- `chief-of-staff`, `developer`: after a plain merge of `main`, the developer
+  reports `Only main merged since <SHA>` and the approver starts without new
+  reviews. A pull request held for an overlap is still reviewed again.
+- `rules/AGENTS.md`: the rule to merge only the reviewed head allows the same.
+- `reviewer`, `security-auditor`, `designer`: a verdict names the full head SHA.
+
+### Security
+
+- `agent-merge --update` checks GitHub's update in a temporary repository that
+  it fetches from GitHub, and no longer trusts the remotes and objects of the
+  local clone. It needs no clone, and updates only a pull request into the
+  default branch.
+
 ## [6.1.0] - 2026-12-28
 
 ### Added

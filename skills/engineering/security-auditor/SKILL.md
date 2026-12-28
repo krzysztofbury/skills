@@ -72,7 +72,7 @@ Write one pull request comment:
 
 ```text
 VERDICT: CHANGES
-Kind: security - head <full or short SHA you reviewed>
+Kind: security - head <full SHA you reviewed>
 Checked: <the areas from Scope you examined, one line>
 Findings:
 1. <file>:<line> - <problem>. Exploit: <attacker, input, result>. Fix: <direction>.

@@ -18,7 +18,9 @@ Gemini CLI, and Antigravity.
   `agent-merge`, which brings a pull request that is only behind up to date, waits on its CI runs
   (none in a repository without workflows), refuses paths outside a
   `.agents/merge-allowlist` on the base branch when the repository has one,
-  and squash-merges the head it waited on (`agent-merge --help`), and
+  keeps the reviews of an earlier head only when nothing but the base branch was
+  merged in since, and squash-merges the head it waited on
+  (`agent-merge --help`), and
   model-free OpenCode checks for council isolation and skill discovery.
 
 ## Available Skills
