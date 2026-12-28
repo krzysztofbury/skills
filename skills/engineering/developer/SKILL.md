@@ -128,6 +128,18 @@ could have found:
   is a missing test. List in the pull request what you broke and which test
   caught it. After a review, repeat this only for conditions that changed; a
   clean `gh pr update-branch` needs none.
+- Prove every claim in the pull request, changelog and docs at the place where
+  it comes true, or reword it to what you did prove. A hook claim needs the real
+  trigger (a commit in a temporary repository, not the script called with
+  arguments you chose). "Notifies" or "shows" needs the code that reads the
+  event, up to the screen; a stored flag is no proof. "Everything else stays"
+  needs inputs outside the set you recognise. A fix in a shared helper needs
+  the list of its call sites, and of code that does the same job without
+  calling it. A result credited to a document needs you to open it and find the
+  figure there; mark an objective you did not measure as not checked. A measured
+  figure says what was timed. "Never" or "always" about an outside service needs
+  a source, or say only what you observed. When a claim changes, change it
+  everywhere it appears.
 - Read your final diff as the `reviewer` would, and as the
   `security-auditor` would when the change touches what that skill
   covers; fix every finding before you hand over.
@@ -185,7 +197,11 @@ merge. Never merge your own work.
 
 End with one comment (on the pull request, or on the issue when blocked)
 whose first line is exactly `STATUS: READY` or `STATUS: BLOCKED`, so a
-coordinator can act on it without reading further. When a reviewer returned
+coordinator can act on it without reading further. In `STATUS: READY`, add
+`Escalation items:` with one line, path and change, for each change in the final
+diff that the escalation policy reserves (`.agents/escalation.md`, or the
+default in the `approver` skill), or `none`: the owner's approval is worded from
+this list. When a reviewer returned
 `VERDICT: CHANGES`, address every finding, push, and report again. When the
 approver returned `UPDATE`, bring the branch up to date with `main`. A branch
 that is only behind, with no conflict, needs only `gh pr update-branch <N>`:

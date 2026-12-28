@@ -52,7 +52,7 @@ its first line only:
 | `STATUS: BLOCKED` | move to Blocked; when its only blocker is whole `Blocked by #N` lines and it has no 🙋 line, keep it in Building instead (see below) |
 | `VERDICT: PASS` | start the next review the diff needs that has not started yet, or `approver` once every review the diff needs has passed on this head |
 | `VERDICT: CHANGES` | restart `developer` on the same branch (step down from `heavy` to `standard`, or `light` for trivial fixes, when the requested changes are localized), then back to Building |
-| `APPROVE` | check the PR is merged; move to Done, or to Blocked when the PR only says `Refs #N` |
+| `APPROVE` | check the PR is merged; move to Done, or, when the PR only says `Refs #N`, hand over the owner checks (end of section 2) |
 | `ESCALATE` | move to Blocked |
 | `UPDATE` | start `developer` (light) to bring the branch up to date with `main`, then back to Building; reviews start again on the new head |
 | `DEPLOY: DONE` | move to Done |
@@ -141,6 +141,14 @@ Covers:
 - docs/API.md: the new read-only route GET /v1/routines
 ```
 
+Name what the work changes, not what the issue is for: a change that no line
+names comes back to the owner. While no pull request is open, take the lines
+from the escalation items the plan or the issue already shows. Once one is
+open, take them from its diff, one line for each change to something the policy
+reserves; the `Escalation items:` list in the developer's report is the start.
+When one go covers several issues or an order of work, ask about the merge for
+each issue that will escalate.
+
 Post a new comment instead of editing one: an edited one does not count.
 Never write it without the owner's yes to those very lines, and never offer it
 for money, login and access, secrets, private data, database migrations or
@@ -155,15 +163,35 @@ label is its go: move it to Ready, keep the label, and say so in your
 
 ## 2. Dispatch
 
-A Ready card whose `Blocked by #N` issue is still open stays in Ready and is
-not started; it does not move to Blocked, which is only for the owner.
+A Ready card whose `Blocked by #N` issue or pull request is still open stays in
+Ready and is not started; it does not move to Blocked, which is only for the
+owner.
+
+Two issues **overlap** when they change the same lines or the same formal
+model, or when one changes a contract the other reads (an API, a message kind,
+a rule that several sessions follow). Git can merge an overlap cleanly and
+still leave it wrong, so one of the two waits:
+
+- Before you ask for a go, compare the issue with the open issues and pull
+  requests. Write `Blocked by #N` on a line of its own into the body of the one
+  that can wait, and under it `Overlap:` with what both change. Such an edge is
+  met once the pull request of #N has merged, even while #N stays open. Let the
+  one without a pre-approval wait: the edit ends a pre-approval (section 1), so
+  otherwise ask again for the same lines.
+- When the overlap shows only once both pull requests are open, hold the next
+  review of the one further from merging. Its card stays in Review with one
+  note, `CoS: Review stays. Waits for #N to merge, overlap: <what>`, which counts
+  as an open dependency. Once #N has merged, restart `developer` on the same
+  branch to bring in `main`, and the reviews run on the new head. A pull request
+  that itself waits on the owner holds nothing. When #N closes without merging,
+  start the held review.
 
 Keep live runs within `max_parallel`, or within the runner's own limit
 when that is lower (a runner may allow one live run per project). Count them
 with the runner when it supports it (`agent-run running <repo>`). Each pass,
 fill free slots in this order: a `main-red` card, then work on cards already
 in Building or Review (a review, `approver`, a `developer` restart), then
-`developer` on Ready cards whose `Blocked by #N` issues are all closed.
+`developer` on Ready cards with no unmet `Blocked by #N`.
 Choose the tier:
 
 | Work | Tier |
@@ -206,7 +234,8 @@ round. Count the CHANGES verdicts of every review role on the pull request
 together (reviewer, security-auditor, designer), and keep counting when you
 coordinate in an attended session yourself.
 
-A card that waits only for another issue or pull request to merge is not
+Apart from a review held for an overlap, which stays in Review (above), a card
+that waits only for another issue or pull request to merge is not
 waiting on the owner, so it does not go to Blocked: the owner's go still
 covers it. Keep it in Building with one `CoS:` note naming what it waits for.
 When every `Blocked by #N` it names is merged (or, for an issue, closed as
@@ -221,11 +250,33 @@ a provider usage limit, say) counts as live. When a card in Building or
 Review has no live run, no open dependency, no refused start to try again
 and no first line you can act on, the run ended without a report you can
 see: move it to Blocked with a 🙋 line that names the role, the run and what
-is missing, instead of a note that it stays where it is. When an `APPROVE`d
-pull request that only says `Refs #N` is merged, the issue's remaining check
-is the owner's: move the card to Blocked with a 🙋 line naming that check
-from the issue or the pull request; the owner closes the issue when it
-passes.
+is missing, instead of a note that it stays where it is.
+
+An issue is **built** when nothing of it is left to build: the pull requests
+that carry it out are merged and none is open. They may only say `Refs #N`, or
+name another issue whose work included this one, and the card can sit in any
+column, Backlog included. With nothing left to check either, close it with a
+comment that names the pull request.
+When only checks by the owner are left, hand them over:
+
+1. File one issue titled `Owner checks for #N`, with every check that has no
+   recorded result copied word for word from the issue and its pull requests.
+   Put its card in Blocked with a `CoS:` comment whose 🙋 line names the first
+   check. No role runs on it and the card stays there: after each answer, ask
+   for the next check the same way. A failed check becomes a follow-up issue
+   (section 4), which takes over what waited for that check, as in step 2.
+   Close the checks issue once every check has a result.
+2. Closing #N releases what waits for it, so first point every open issue that
+   needs one of these checks at the new issue, and add the new issue to the
+   `Release:` issue that lists #N when a check has to pass before the release.
+   Each edit ends a pre-approval on the edited issue (section 1).
+3. Close #N with a comment that links the new issue, and move its card to Done
+   without `check-shipped`.
+
+An unattended pass that cannot close issues does none of these: it moves the
+card to Blocked with a 🙋 line naming the first check, or asking to close #N when
+none is left. Your next attended session does the rest, the closing of a
+finished checks issue included.
 
 ## 3. Digest
 
@@ -255,7 +306,8 @@ then:
 - an escalated pull request the owner approves: write the full SHA from the
   `ESCALATE` comment they answered into the comment, then back to Review and
   start `approver` again, which treats the owner's comment as the decision;
-- a blocked issue the owner clarified: back to Ready;
+- a blocked issue the owner clarified: back to Ready, except an `Owner checks
+  for #N` issue, which stays in Blocked (section 2);
 - anything the owner closed or rejected: Done.
 
 ## 4. Shipped check
