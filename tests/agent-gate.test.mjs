@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import {
   checkAuditBaseline,
   diffLockfilePackages,
+  globToRegExp,
+  looksLikePathPattern,
   parseEscalationPolicy,
   parseLockfilePackages,
   withinSecuritySemverBound,
@@ -38,18 +40,19 @@ if (args[0] === 'pr' && args[1] === 'view') {
   const num = nArg ? nArg.slice(2) : '';
   out({ data: { repository: { issue: (fixture.issues || {})[num] || null } } });
 } else if (args[0] === 'api') {
-  const endpoint = args.find((a) => !a.startsWith('-') && a !== 'api');
+  const endpoint = args.find((a) => /^(repos\/|advisories\?)/.test(a));
   if (endpoint.includes('/branches/')) {
     out({ commit: { sha: fixture.baseSha } });
   } else if (endpoint.includes('/compare/')) {
-    out({ files: fixture.compareFiles });
+    out({ files: fixture.compareFiles, merge_base_commit: { sha: fixture.mergeBaseSha || fixture.baseSha } });
   } else if (endpoint.includes('/contents/')) {
     const [pathPart, queryPart] = endpoint.split('?');
     const filePath = decodeURIComponent(pathPart.split('/contents/')[1]);
     const ref = new URLSearchParams(queryPart || '').get('ref');
     const key = ref + ':' + filePath;
     if (key in (fixture.contents || {})) {
-      out({ type: 'file', content: Buffer.from(fixture.contents[key]).toString('base64') });
+      if (!args.some((a) => a.includes('vnd.github.raw'))) { process.stderr.write('content must be read raw\n'); process.exit(1); }
+      process.stdout.write(fixture.contents[key]);
     } else {
       process.stderr.write('gh: Not Found (HTTP 404)\n');
       process.exit(1);
@@ -57,7 +60,8 @@ if (args[0] === 'pr' && args[1] === 'view') {
   } else if (endpoint.includes('/issues/') && endpoint.includes('/comments')) {
     out(fixture.commentPages || [[]]);
   } else if (endpoint.includes('/actions/runs')) {
-    out({ workflow_runs: fixture.workflowRuns || [] });
+    const runs = fixture.workflowRuns || [];
+    out({ total_count: fixture.runCount ?? runs.length, workflow_runs: runs });
   } else if (endpoint.startsWith('advisories?')) {
     out((fixture.advisories || {})[endpoint] || []);
   } else {
@@ -110,7 +114,7 @@ function baseFixture(overrides = {}) {
       mergeStateStatus: 'CLEAN',
       changedFiles: 1,
       body: 'Closes #10\n',
-      closingIssuesReferences: [{ number: 10, repository: { nameWithOwner: 'acme/widget' } }],
+      closingIssuesReferences: [{ number: 10, repository: { name: 'widget', owner: { login: 'acme' } }, url: 'https://github.com/acme/widget/issues/10' }],
     },
     compareFiles: [{ filename: 'src/app.py', status: 'modified' }],
     contents: {
@@ -249,8 +253,8 @@ test('owner pre-approval checks never_edited, after_issue_edit, and later Owner 
   });
   const r = runGate(t, ['pr', '42'], fixture);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.json.owner_comments.head_approvals.length, 1, 'stranger comment ignored');
-  assert.equal(r.json.owner_comments.head_approvals[0].matches_head, true);
+  assert.equal(r.json.owner_comments.on_pull_request.length, 1, 'stranger comment ignored');
+  assert.equal(r.json.owner_comments.on_pull_request[0].mentions_head, true);
   const pre = r.json.owner_comments.pre_approvals;
   assert.equal(pre.length, 3);
   assert.equal(pre[0].after_issue_edit, false);
@@ -259,7 +263,8 @@ test('owner pre-approval checks never_edited, after_issue_edit, and later Owner 
   assert.equal(pre[1].formally_valid, false);
   assert.equal(pre[2].formally_valid, true);
   assert.deepEqual(pre[2].covers_lines, ['docs/API.md: add GET /v1/x']);
-  assert.equal(pre[2].later_owner_comments.length, 1, 'later withdrawal surfaced');
+  assert.equal(pre[2].later_owner_comments.length, 1);
+  assert.match(pre[2].later_owner_comments[0].body, /hold on/, 'later withdrawal surfaced');
 });
 
 test('audit-baseline check distinguishes monotonic decrease from increase, added file, and metadata edit', () => {
@@ -349,12 +354,117 @@ test('deploy subcommand checks repo owner and exact target SHA/version and surfa
   const r = runGate(t, ['deploy', '77', '--sha', HEAD_SHA], fixture);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.json.owner_comments.length, 2);
-  assert.equal(r.json.owner_comments[0].matches_target, true);
-  assert.equal(r.json.latest_owner_comment_matches_target, false, 'later Owner withdrawal overrides earlier deploy');
+  assert.equal(r.json.owner_comments[0].mentions_target, true);
+  assert.equal(r.json.owner_comments[1].mentions_target, false);
+  assert.equal(r.json.owner_comments[1].body, 'Owner: stop, hold the deploy', 'the later withdrawal is shown in full');
+  assert.equal(r.json.needs_judgment, true);
 });
 
 test('parseEscalationPolicy captures path rules and conditional prose as unclassified_items', () => {
   const parsed = parseEscalationPolicy('## Always escalate\n- Auth: `app/auth.py`\n- Migrations: `app/migrations/**` except additive.\n- Product pricing.\n');
   assert.equal(parsed.rules.length, 2);
-  assert.equal(parsed.unclassified.length, 2);
+  assert.equal(parsed.unclassified.length, 3);
+});
+
+test('every item of the policy is listed for judgment, also one that names a path, and an unknown layout never looks empty', () => {
+  const parsed = parseEscalationPolicy('## Always escalate\nRead this first.\n\n- A weakened check: `formal/**`, a deleted test of a boundary.\n* Prices.\n\n## May merge\n- Tests.\n');
+  assert.deepEqual(parsed.unclassified, ['A weakened check: `formal/**`, a deleted test of a boundary.', 'Prices.', 'Read this first.']);
+  const other = parseEscalationPolicy('# Policy\n## Ask the owner\n- `app/auth.py`\n');
+  assert.equal(other.section_found, false);
+  assert.equal(other.unclassified.length, 1);
+});
+
+test('path patterns match nested files and folders, and plain file names count as paths', () => {
+  assert.equal(globToRegExp('package.json').test('apps/web/package.json'), true);
+  assert.equal(globToRegExp('apps/web/vendor').test('apps/web/vendor/lib.js'), true);
+  assert.equal(globToRegExp('src/*.py').test('src/a/b.py'), false);
+  assert.equal(globToRegExp('app/auth.py').test('app/auth.pyc'), false);
+  for (const token of ['LICENSE', 'server.json', 'LICENSE_REVIEW.md', '.dockerignore', '.env', 'infra/']) assert.equal(looksLikePathPattern(token), true, token);
+  for (const token of ['FEATURE_FLAGS', 'require_scope', 'tailscale whois']) assert.equal(looksLikePathPattern(token), false, token);
+});
+
+test('a lockfile entry with a new source or hash under the same version is reported', () => {
+  const entry = (version, source, hash) => `[[package]]\nname = "httpx"\nversion = "${version}"\nsource = ${source}\nsdist = { hash = "${hash}" }\n`;
+  const pypi = '{ registry = "https://pypi.org/simple" }';
+  const diff = (a, b) => diffLockfilePackages(parseLockfilePackages('uv.lock', a), parseLockfilePackages('uv.lock', b));
+  const hash = diff(entry('1.0.0', pypi, 'aa'), entry('1.0.0', pypi, 'bb'));
+  assert.deepEqual(hash.changed_without_version, ['httpx']);
+  const source = diff(entry('1.0.0', pypi, 'aa'), entry('1.0.1', '{ git = "https://example.com/x" }', 'aa'));
+  assert.deepEqual(source.source_changed, ['httpx']);
+  const clean = diff(entry('1.0.0', pypi, 'aa'), entry('1.0.1', pypi, 'bb'));
+  assert.deepEqual([clean.source_changed, clean.changed_without_version, clean.all_within_semver_bound], [[], [], true]);
+  assert.equal(withinSecuritySemverBound('1.2.3', '1.2.3rc1'), false);
+  const lock = (resolved) => JSON.stringify({ packages: { '': {}, 'node_modules/a': { version: '1.0.0', resolved } } });
+  const npm = diffLockfilePackages(parseLockfilePackages('package-lock.json', lock('https://registry.npmjs.org/a.tgz')), parseLockfilePackages('package-lock.json', lock('https://example.com/a.tgz')));
+  assert.deepEqual(npm.source_changed, ['a']);
+});
+
+test('a lockfile the gate cannot read is unsupported, never unchanged', () => {
+  assert.equal(parseLockfilePackages('package-lock.json', '{"lockfileVersion":1,"dependencies":{"a":{"version":"1.0.0"}}}'), null);
+  assert.equal(parseLockfilePackages('uv.lock', ''), null);
+});
+
+test('audit-baseline check refuses a removed section', () => {
+  const base = { version: 2, roots: ['src'], languages: ['py'], comments: { 'src/a.py': 4 }, to_delete: {} };
+  const { comments, ...head } = base;
+  assert.equal(checkAuditBaseline(base, head).eligible, false);
+  assert.equal(checkAuditBaseline(base, { ...base, comments: {} }).eligible, true);
+});
+
+test('an issue of another repository is reported as not read, never looked up by its number here', (t) => {
+  const fixture = baseFixture();
+  fixture.pr.body = '';
+  fixture.pr.closingIssuesReferences = [{ number: 10, repository: { name: 'other', owner: { login: 'acme' } }, url: 'https://github.com/acme/other/issues/10' }];
+  fixture.issues[10].comments.nodes = [{ url: 'x', author: { login: 'acme' }, createdAt: '2026-12-28T09:40:00Z', updatedAt: '2026-12-28T09:40:00Z', body: 'Owner: go and merge\nCovers:\n- a: b' }];
+  const r = runGate(t, ['pr', '42'], fixture);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.json.owner_comments.pre_approvals, []);
+  assert.deepEqual(r.json.owner_comments.issues_not_read, ['https://github.com/acme/other/issues/10']);
+});
+
+test('the gate stops when GitHub answers for another repository, and flags an incomplete list of runs', (t) => {
+  const moved = runGate(t, ['pr', '42', '--repo', 'acme/old'], baseFixture());
+  assert.equal(moved.status, 1);
+  assert.match(moved.stderr, /answered for acme\/widget/);
+  const r = runGate(t, ['pr', '42'], baseFixture({ runCount: 130 }));
+  assert.equal(r.json.ci_runs_complete, false);
+});
+
+test('deploy takes only an exact target and does not mistake a longer version for it', (t) => {
+  const fixture = {
+    issueView: { number: 77, url: 'https://github.com/acme/widget/issues/77', state: 'OPEN' },
+    commentPages: [['Owner: deploy v1.2.3.4', 'Owner: deploy v1.2.3-rc1', 'Owner: deploy xv1.2.3', 'Owner: deploy v1.2.3.'].map((body, id) => ({
+      id, user: { login: 'acme' }, created_at: '2026-12-28T10:00:00Z', updated_at: '2026-12-28T10:00:00Z', body,
+    }))],
+  };
+  const r = runGate(t, ['deploy', '77', '--sha', 'v1.2.3'], fixture);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.json.owner_comments.map((c) => c.mentions_target), [false, false, false, true]);
+  for (const target of ['main', 'latest', HEAD_SHA.slice(0, 7), 'abc1234']) {
+    assert.equal(runGate(t, ['deploy', '77', '--sha', target], fixture).status, 2, target);
+  }
+});
+
+test('a branch that is only behind is compared with the commit it left, the policy with the tip of the base', (t) => {
+  const left = '3333333333333333333333333333333333333333';
+  const lock = (version) => `[[package]]\nname = "httpx"\nversion = "${version}"\n`;
+  const baseline = (count) => JSON.stringify({ version: 2, comments: { 'src/a.py': count } });
+  const fixture = baseFixture({
+    mergeBaseSha: left,
+    compareFiles: [{ filename: 'uv.lock', status: 'modified' }, { filename: '.agents/audit-baseline.json', status: 'modified' }],
+    contents: {
+      ...baseFixture().contents,
+      [`${left}:uv.lock`]: lock('1.0.0'),
+      [`${HEAD_SHA}:uv.lock`]: lock('1.0.1'),
+      [`${BASE_SHA}:uv.lock`]: lock('1.4.0'),
+      [`${left}:.agents/audit-baseline.json`]: baseline(9),
+      [`${HEAD_SHA}:.agents/audit-baseline.json`]: baseline(8),
+      [`${BASE_SHA}:.agents/audit-baseline.json`]: baseline(2),
+    },
+  });
+  const r = runGate(t, ['pr', '42'], fixture);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.json.standing_exceptions.security_fix.lockfiles[0].changed, [{ name: 'httpx', from: ['1.0.0'], to: ['1.0.1'], within_semver_bound: true }]);
+  assert.equal(r.json.standing_exceptions.audit_baseline.eligible, true);
+  assert.equal(r.json.escalation_policy.source, 'repo');
 });

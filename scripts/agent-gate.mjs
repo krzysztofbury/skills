@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 const SHA_RE = /^[0-9a-f]{40}$/;
 const REPO_RE = /^([A-Za-z0-9.-]+\/)?[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const NUM_RE = /^[1-9][0-9]*$/;
+const VERSION_RE = /^[A-Za-z@/_-]*[0-9]+(\.[0-9A-Za-z_+-]+)+$/;
 const ISSUE_REF_RE = /^(?:Closes|Refs)\s+#([0-9]{1,7})[ \t\r]*$/gm;
 const GHSA_RE = /\bGHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}\b/gi;
 const CVE_RE = /\bCVE-[0-9]{4}-[0-9]{4,7}\b/gi;
@@ -42,7 +43,8 @@ const USAGE = `Usage:
 
 Collects deterministic, read-only facts from GitHub for approver and devops
 roles. Outputs a single JSON object on stdout and never decides APPROVE or
-"clear". Exits 0 on success, 1 on GitHub or verification failure, 2 on usage
+"clear": a path hit, a mentioned SHA or version, or their absence settles
+nothing, and the caller reads the comments and the policy itself. Exits 0 on success, 1 on GitHub or verification failure, 2 on usage
 error.
 
 Environment:
@@ -82,8 +84,9 @@ export function parseArgs(argv) {
   if (opts.head && !SHA_RE.test(opts.head)) {
     throw new UsageError('--head needs a full 40-character SHA');
   }
-  if (sub === 'deploy' && (!opts.target || !opts.target.trim())) {
-    throw new UsageError('deploy needs --sha <SHA-OR-VERSION>');
+  // Why: a branch name or a short SHA names no exact target, so no approval can match it.
+  if (sub === 'deploy' && (!opts.target || !(SHA_RE.test(opts.target) || VERSION_RE.test(opts.target)))) {
+    throw new UsageError('deploy needs --sha with a full 40-character SHA or a version such as v1.2.3');
   }
   return opts;
 }
@@ -100,10 +103,10 @@ export function resolvePinnedRepo(requested, env = process.env) {
   return pinned;
 }
 
-function splitHostSlug(repo) {
-  const parts = repo.split('/');
-  if (parts.length === 3) return { host: parts[0], slug: `${parts[1]}/${parts[2]}` };
-  return { host: null, slug: repo };
+function requireRepo(requested, slug) {
+  if (requested && requested.split('/').slice(-2).join('/').toLowerCase() !== slug.toLowerCase()) {
+    throw new GateError(`GitHub answered for ${slug}, not ${requested}`);
+  }
 }
 
 function createGh(env = process.env) {
@@ -113,7 +116,7 @@ function createGh(env = process.env) {
     if (res.error) throw new GateError(`gh failed to run: ${res.error.message}`);
     if (res.status !== 0) {
       const errText = (res.stderr || res.stdout || '').trim();
-      if (allowNotFound && /404|Not Found/i.test(errText)) return null;
+      if (allowNotFound && /\bHTTP 404\b/.test(errText)) return null;
       throw new GateError(`gh ${args.slice(0, 3).join(' ')} failed (exit ${res.status}): ${errText}`);
     }
     return res.stdout;
@@ -130,10 +133,11 @@ function ghJson(gh, args, opts = {}) {
   }
 }
 
+// A name without a slash matches in every folder, and any pattern also matches what lies under it.
 export function globToRegExp(pattern) {
-  let clean = pattern.trim();
+  let clean = pattern.trim().replace(/^\.?\//, '');
   if (clean.endsWith('/')) clean += '**';
-  let regex = '^';
+  let regex = clean.includes('/') ? '^' : '^(?:.*/)?';
   for (let i = 0; i < clean.length; i++) {
     const ch = clean[i];
     if (ch === '*') {
@@ -154,56 +158,56 @@ export function globToRegExp(pattern) {
       regex += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
     }
   }
-  return new RegExp(regex + '$');
+  return new RegExp(regex + '(?:/.*)?$');
 }
 
 export function looksLikePathPattern(token) {
-  if (!token || /\s/.test(token)) return false;
-  if (token.startsWith('http://') || token.startsWith('https://')) return false;
-  if (/^[A-Z][A-Z0-9_]{2,}$/.test(token)) return false;
+  if (!token || /\s/.test(token) || /^https?:\/\//.test(token)) return false;
   if (token.includes('/') || token.includes('*')) return true;
-  return /^(AGENTS\.md|CLAUDE\.md|SPEC\.md|README\.md|RELEASE\.md|DISTRIBUTION\.md|SECURITY\.md|PRIVACY\.md|LICENSE|NOTICE\.md|API\.md|MCP_CONTRACT\.md|CODEOWNERS|Dockerfile|compose\.yaml|pyproject\.toml|uv\.lock|package\.json|package-lock\.json|pnpm-lock\.yaml|Cargo\.toml|Cargo\.lock|go\.mod|go\.sum|\.pre-commit-config\.yaml|\.secrets\.baseline|\.gitleaks\.toml|\.gitattributes|\.env)$/i.test(token);
+  return /^(LICENSE|NOTICE|CODEOWNERS|Dockerfile|Makefile)$/i.test(token) || /^\.?[\w-]+(\.[\w-]+)*\.[A-Za-z][\w-]*$/.test(token) || /^\.[\w-]+$/.test(token);
 }
 
 export function parseEscalationPolicy(markdown) {
   const lines = markdown.split(/\r?\n/);
   let inAlways = false;
+  let sectionFound = false;
+  const loose = [];
   const bullets = [];
   let current = null;
   for (const line of lines) {
     if (/^##\s+/.test(line)) {
       if (current) { bullets.push(current.trim()); current = null; }
       inAlways = /^##\s+Always escalate\b/i.test(line);
+      sectionFound ||= inAlways;
       continue;
     }
     if (!inAlways) continue;
-    if (/^-\s+/.test(line)) {
+    if (/^[-*+]\s+/.test(line)) {
       if (current) bullets.push(current.trim());
-      current = line.replace(/^-\s+/, '');
+      current = line.replace(/^[-*+]\s+/, '');
     } else if (current && /^\s+\S/.test(line)) {
       current += ' ' + line.trim();
     } else if (current && !line.trim()) {
       bullets.push(current.trim());
       current = null;
+    } else if (line.trim()) {
+      loose.push(line.trim());
     }
   }
   if (current) bullets.push(current.trim());
+  // Why: a policy with another layout must never look like one without rules.
+  if (!sectionFound) return { rules: [], unclassified: ['no "## Always escalate" section: read the whole policy'], section_found: false };
 
   const rules = [];
-  const unclassified = [];
+  // Why: nearly every item that names a path also reserves something no path shows, so each one still needs reading.
+  const unclassified = [...bullets, ...loose];
   for (const bullet of bullets) {
     const tokens = [...bullet.matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter(looksLikePathPattern);
     if (tokens.length > 0) {
       rules.push({ patterns: tokens, excerpt: bullet.slice(0, 200) });
-      // Bullets with conditional qualifiers still need semantic judgment.
-      if (/\b(except|outside|unless|when|other than|not an additive|raises|regression|trades)\b/i.test(bullet)) {
-        unclassified.push(bullet.slice(0, 220));
-      }
-    } else {
-      unclassified.push(bullet.slice(0, 220));
     }
   }
-  return { rules, unclassified };
+  return { rules, unclassified, section_found: true };
 }
 
 export function matchEscalationPaths(files, policyRules) {
@@ -247,7 +251,7 @@ export function checkAuditBaseline(baseJson, headJson) {
     const headEntries = headObj && typeof headObj === 'object' ? headObj : {};
     for (const [key, headVal] of Object.entries(headEntries)) {
       const path = prefix ? `${prefix}.${key}` : key;
-      if (!(key in baseEntries)) {
+      if (!Object.hasOwn(baseEntries, key)) {
         noFileAdded = false;
         violations.push(`added entry: ${path}`);
         continue;
@@ -268,10 +272,18 @@ export function checkAuditBaseline(baseJson, headJson) {
   }
 
   for (const k of otherKeys) {
-    if (!(k in (baseJson || {}))) {
+    if (!Object.hasOwn(baseJson || {}, k)) {
       noFileAdded = false;
       violations.push(`added top-level key: ${k}`);
-    } else if (k in (headJson || {})) {
+    } else if (!Object.hasOwn(headJson || {}, k)) {
+      countsOnlyDecreased = false;
+      violations.push(`removed top-level key: ${k}`);
+    } else if (typeof baseJson[k] !== 'object' || typeof headJson[k] !== 'object' || !baseJson[k] || !headJson[k]) {
+      if (JSON.stringify(baseJson[k]) !== JSON.stringify(headJson[k])) {
+        countsOnlyDecreased = false;
+        violations.push(`changed top-level key: ${k}`);
+      }
+    } else {
       compareCounts(baseJson[k], headJson[k], k);
     }
   }
@@ -286,8 +298,9 @@ export function checkAuditBaseline(baseJson, headJson) {
   };
 }
 
+// Why: a pre-release or build suffix has an order of its own, so such a version is never called within bounds.
 export function parseSemver(ver) {
-  const m = /^v?([0-9]+)\.([0-9]+)(?:\.([0-9]+))?/.exec(String(ver || '').trim());
+  const m = /^v?([0-9]+)\.([0-9]+)(?:\.([0-9]+))?$/.exec(String(ver || '').trim());
   if (!m) return null;
   return [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
 }
@@ -310,31 +323,38 @@ export function withinSecuritySemverBound(oldVer, newVer) {
   return b[0] === a[0] && compareSemver(oldVer, newVer) <= 0;
 }
 
+// Name -> versions, where each came from, and the whole entries, so a swapped
+// source or hash under an unchanged version still shows.
 export function parseLockfilePackages(filename, content) {
   const base = filename.split('/').pop();
+  const pkgs = new Map();
+  const add = (name, version, source, entry) => {
+    if (!pkgs.has(name)) pkgs.set(name, { versions: new Set(), sources: new Set(), entries: [] });
+    const pkg = pkgs.get(name);
+    pkg.versions.add(version);
+    pkg.sources.add(source);
+    pkg.entries.push(entry);
+  };
   if (base === 'uv.lock' || base === 'Cargo.lock') {
-    const pkgs = new Map();
     const blocks = content.split(/^\[\[package\]\]\s*$/m).slice(1);
     for (const block of blocks) {
       const name = /^name\s*=\s*"([^"]+)"/m.exec(block)?.[1];
       const version = /^version\s*=\s*"([^"]+)"/m.exec(block)?.[1];
-      if (name && version) {
-        if (!pkgs.has(name)) pkgs.set(name, new Set());
-        pkgs.get(name).add(version);
-      }
+      const source = /^source\s*=\s*(.+?)\s*$/m.exec(block)?.[1] || '';
+      if (!name) return null;
+      add(name, version || '', source, block.trim());
     }
-    return pkgs;
+    return pkgs.size ? pkgs : null;
   }
   if (base === 'package-lock.json') {
     const parsed = JSON.parse(content);
-    const pkgs = new Map();
-    if (parsed.packages && typeof parsed.packages === 'object') {
-      for (const [k, v] of Object.entries(parsed.packages)) {
-        if (!k || !v?.version) continue;
-        const name = k.replace(/^.*node_modules\//, '');
-        if (!pkgs.has(name)) pkgs.set(name, new Set());
-        pkgs.get(name).add(v.version);
-      }
+    if (!parsed.packages || typeof parsed.packages !== 'object') return null;
+    for (const [k, v] of Object.entries(parsed.packages)) {
+      if (!k) continue;
+      const name = k.replace(/^.*node_modules\//, '');
+      let source = v?.link ? 'link' : '';
+      if (v?.resolved && !v.link) source = /^https?:/.test(v.resolved) ? new URL(v.resolved).origin : v.resolved;
+      add(name, v?.version || '', source, JSON.stringify([k, v]));
     }
     return pkgs;
   }
@@ -342,31 +362,31 @@ export function parseLockfilePackages(filename, content) {
 }
 
 export function diffLockfilePackages(basePkgs, headPkgs) {
-  const added = [];
-  const removed = [];
+  const added = [...headPkgs.keys()].filter((name) => !basePkgs.has(name));
+  const removed = [...basePkgs.keys()].filter((name) => !headPkgs.has(name));
   const changed = [];
-  for (const name of headPkgs.keys()) {
-    if (!basePkgs.has(name)) added.push(name);
-  }
-  for (const name of basePkgs.keys()) {
-    if (!headPkgs.has(name)) removed.push(name);
-  }
-  for (const [name, baseVers] of basePkgs.entries()) {
-    if (!headPkgs.has(name)) continue;
-    const headVers = headPkgs.get(name);
-    const bList = [...baseVers].sort();
-    const hList = [...headVers].sort();
-    if (JSON.stringify(bList) !== JSON.stringify(hList)) {
-      const within = bList.length === 1 && hList.length === 1
-        ? withinSecuritySemverBound(bList[0], hList[0])
-        : false;
-      changed.push({ name, from: bList, to: hList, within_semver_bound: within });
+  const sourceChanged = [];
+  const changedWithoutVersion = [];
+  const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+  for (const [name, before] of basePkgs) {
+    const after = headPkgs.get(name);
+    if (!after) continue;
+    if (!same(before.sources, after.sources)) sourceChanged.push(name);
+    if (!same(before.versions, after.versions)) {
+      const from = [...before.versions].sort();
+      const to = [...after.versions].sort();
+      const within = from.length === 1 && to.length === 1 && withinSecuritySemverBound(from[0], to[0]);
+      changed.push({ name, from, to, within_semver_bound: within });
+    } else if (!same(before.entries, after.entries)) {
+      changedWithoutVersion.push(name);
     }
   }
   return {
     added,
     removed,
     changed,
+    source_changed: sourceChanged,
+    changed_without_version: changedWithoutVersion,
     no_packages_added_or_removed: added.length === 0 && removed.length === 0,
     all_within_semver_bound: changed.every((c) => c.within_semver_bound),
   };
@@ -397,11 +417,10 @@ export function extractFullShas(text) {
   return [...new Set([...String(text || '').matchAll(/\b[0-9a-f]{40}\b/g)].map((m) => m[0]))];
 }
 
+// Why: the JSON form of the contents API returns an empty string for a file over 1 MB, which would read as a lockfile without packages.
 function fetchFileAtRef(gh, apiArgs, slug, path, ref) {
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-  const res = ghJson(gh, ['api', ...apiArgs, `repos/${slug}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`], { allowNotFound: true });
-  if (!res || res.type !== 'file' || typeof res.content !== 'string') return null;
-  return Buffer.from(res.content.replace(/\n/g, ''), 'base64').toString('utf8');
+  return gh(['api', ...apiArgs, '-H', 'Accept: application/vnd.github.raw+json', `repos/${slug}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`], { allowNotFound: true });
 }
 
 function inspectPr(opts, gh, env) {
@@ -423,6 +442,7 @@ function inspectPr(opts, gh, env) {
   if (!m) throw new GateError(`cannot parse repository from ${pr.url}`);
   const host = m[1];
   const slug = m[2];
+  requireRepo(pinnedRepo, slug);
   const repoOwner = slug.split('/')[0];
   const apiArgs = host === 'github.com' ? [] : ['--hostname', host];
 
@@ -433,6 +453,9 @@ function inspectPr(opts, gh, env) {
   }
 
   const compare = ghJson(gh, ['api', ...apiArgs, `repos/${slug}/compare/${baseSha}...${pr.headRefOid}`]);
+  // Why: main moves on under an open branch, so what the branch itself changed shows only against the commit it left.
+  const mergeBaseSha = compare?.merge_base_commit?.sha;
+  if (!SHA_RE.test(mergeBaseSha || '')) throw new GateError(`cannot resolve the merge base of #${opts.number}`);
   const rawFiles = Array.isArray(compare?.files) ? compare.files : [];
   const files = rawFiles.map((f) => ({
     path: f.filename,
@@ -451,16 +474,20 @@ function inspectPr(opts, gh, env) {
     ? parseEscalationPolicy(policyText)
     : {
       rules: DEFAULT_ESCALATION_PATTERNS.map((p) => ({ patterns: [p], excerpt: `default escalation pattern ${p}` })),
-      unclassified: ['money, auth, sessions, permissions, secrets, DB migrations, email, production writes, skills/agent instructions, product/business decisions'],
+      unclassified: ['money, auth, sessions, permissions, secrets, DB migrations, email, production writes, deploy or release scripts, skills/agent instructions, product/business decisions'],
+      section_found: null,
     };
   const pathHits = matchEscalationPaths(files, parsedPolicy.rules);
 
   // Linked issues (closingIssuesReferences + whole-line Closes/Refs #N).
   const linkedIssueNums = new Set();
+  const issuesNotRead = [];
   for (const ref of pr.closingIssuesReferences || []) {
-    if (ref?.number && (!ref.repository?.nameWithOwner || ref.repository.nameWithOwner.toLowerCase() === slug.toLowerCase())) {
-      linkedIssueNums.add(Number(ref.number));
-    }
+    if (!ref?.number) continue;
+    const issueRepo = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/issues\//.exec(ref.url || '')?.[1];
+    // Why: the same number in this repository is another issue, and its approval is not this one's.
+    if (issueRepo?.toLowerCase() === slug.toLowerCase()) linkedIssueNums.add(Number(ref.number));
+    else issuesNotRead.push(ref.url || `#${ref.number} in an unknown repository`);
   }
   for (const match of String(pr.body || '').matchAll(ISSUE_REF_RE)) {
     linkedIssueNums.add(Number(match[1]));
@@ -478,9 +505,9 @@ function inspectPr(opts, gh, env) {
         url: c.html_url || null,
         created_at: c.created_at,
         updated_at: c.updated_at,
-        first_line: String(c.body || '').trim().split(/\r?\n/)[0].slice(0, 200),
+        body: String(c.body || '').trim(),
         full_shas_mentioned: shas,
-        matches_head: shas.includes(pr.headRefOid),
+        mentions_head: shas.includes(pr.headRefOid),
       };
     });
 
@@ -490,11 +517,15 @@ function inspectPr(opts, gh, env) {
   for (const issueNum of [...linkedIssueNums].sort((a, b) => a - b)) {
     const gql = ghJson(gh, [
       'api', ...apiArgs, 'graphql',
-      '-f', 'query=query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){number url lastEditedAt comments(last:100){nodes{id url author{login} createdAt updatedAt body}}}}}',
+      '-f', 'query=query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){number url lastEditedAt comments(last:100){pageInfo{hasPreviousPage} nodes{id url author{login} createdAt updatedAt body}}}}}',
       '-f', `o=${ownerName}`, '-f', `r=${repoName}`, '-F', `n=${issueNum}`,
     ]);
     const issue = gql?.data?.repository?.issue;
-    if (!issue) continue;
+    if (!issue) {
+      issuesNotRead.push(`https://${host}/${slug}/issues/${issueNum}`);
+      continue;
+    }
+    if (issue.comments?.pageInfo?.hasPreviousPage) issuesNotRead.push(`${issue.url}: only the newest 100 comments were read`);
     const ownerIssueComments = (issue.comments?.nodes || [])
       .filter((c) => (c.author?.login || '').toLowerCase() === repoOwner.toLowerCase() && String(c.body || '').trimStart().startsWith('Owner:'));
     for (let idx = 0; idx < ownerIssueComments.length; idx++) {
@@ -506,7 +537,7 @@ function inspectPr(opts, gh, env) {
       const laterOwnerComments = ownerIssueComments.slice(idx + 1).map((l) => ({
         url: l.url,
         created_at: l.createdAt,
-        first_line: String(l.body || '').trim().split(/\r?\n/)[0].slice(0, 200),
+        body: String(l.body || '').trim(),
       }));
       preApprovals.push({
         issue: issueNum,
@@ -526,7 +557,7 @@ function inspectPr(opts, gh, env) {
   // Standing exception 1: .agents/audit-baseline.json.
   let auditBaseline = { touched: false };
   if (files.some((f) => f.path === '.agents/audit-baseline.json' || f.previous_path === '.agents/audit-baseline.json')) {
-    const baseText = fetchFileAtRef(gh, apiArgs, slug, '.agents/audit-baseline.json', baseSha);
+    const baseText = fetchFileAtRef(gh, apiArgs, slug, '.agents/audit-baseline.json', mergeBaseSha);
     const headText = fetchFileAtRef(gh, apiArgs, slug, '.agents/audit-baseline.json', pr.headRefOid);
     if (baseText === null || headText === null) {
       auditBaseline = { touched: true, eligible: false, violations: ['audit-baseline.json missing on base or head'] };
@@ -542,26 +573,26 @@ function inspectPr(opts, gh, env) {
   });
   let securityFix = { touched: false };
   if (depFiles.length > 0) {
-    const onlyDepAndChangelog = filesComplete && files.every((f) => {
-      const base = f.path.split('/').pop();
-      return MANIFEST_FILES.has(base) || SUPPORTED_LOCKFILES.has(base) || UNSUPPORTED_LOCKFILES.has(base) || CHANGELOG_RE.test(f.path);
-    });
+    const onlyDepAndChangelog = filesComplete && files.every((f) => [f.path, f.previous_path].filter(Boolean).every((path) => {
+      const base = path.split('/').pop();
+      return MANIFEST_FILES.has(base) || SUPPORTED_LOCKFILES.has(base) || UNSUPPORTED_LOCKFILES.has(base) || CHANGELOG_RE.test(path);
+    }));
     const lockfiles = [];
     for (const f of depFiles) {
       const base = f.path.split('/').pop();
       if (UNSUPPORTED_LOCKFILES.has(base)) {
         lockfiles.push({ path: f.path, status: 'unsupported_lockfile' });
       } else if (SUPPORTED_LOCKFILES.has(base)) {
-        const baseLock = fetchFileAtRef(gh, apiArgs, slug, f.path, baseSha);
+        const baseLock = fetchFileAtRef(gh, apiArgs, slug, f.path, mergeBaseSha);
         const headLock = fetchFileAtRef(gh, apiArgs, slug, f.path, pr.headRefOid);
         if (baseLock === null || headLock === null) {
           lockfiles.push({ path: f.path, status: 'missing_on_base_or_head' });
         } else {
-          const diff = diffLockfilePackages(
-            parseLockfilePackages(f.path, baseLock),
-            parseLockfilePackages(f.path, headLock),
-          );
-          lockfiles.push({ path: f.path, status: 'checked', ...diff });
+          const basePkgs = parseLockfilePackages(f.path, baseLock);
+          const headPkgs = parseLockfilePackages(f.path, headLock);
+          lockfiles.push(basePkgs && headPkgs
+            ? { path: f.path, status: 'checked', ...diffLockfilePackages(basePkgs, headPkgs) }
+            : { path: f.path, status: 'unsupported_lockfile' });
         }
       }
     }
@@ -602,6 +633,7 @@ function inspectPr(opts, gh, env) {
 
   // Workflow runs on head SHA (report attempt > 1 as a fact, not "flaky").
   const runsRes = ghJson(gh, ['api', ...apiArgs, `repos/${slug}/actions/runs?head_sha=${pr.headRefOid}&per_page=100`]);
+  const ciRunsComplete = Number(runsRes?.total_count) === (runsRes?.workflow_runs || []).length;
   const ciRuns = (runsRes?.workflow_runs || []).map((r) => ({
     id: r.id,
     name: r.name,
@@ -619,6 +651,7 @@ function inspectPr(opts, gh, env) {
     state: pr.state,
     base_ref: pr.baseRefName,
     base_sha: baseSha,
+    merge_base_sha: mergeBaseSha,
     head_ref: pr.headRefName,
     head_sha: pr.headRefOid,
     is_cross_repository: Boolean(pr.isCrossRepository),
@@ -636,6 +669,7 @@ function inspectPr(opts, gh, env) {
     },
     escalation_policy: {
       source: policySource,
+      section_found: parsedPolicy.section_found,
       base_sha: baseSha,
       path_hits: pathHits,
       unclassified_items: parsedPolicy.unclassified,
@@ -643,13 +677,15 @@ function inspectPr(opts, gh, env) {
     },
     owner_comments: {
       repo_owner: repoOwner,
-      head_approvals: ownerHeadComments,
+      on_pull_request: ownerHeadComments,
       pre_approvals: preApprovals,
+      issues_not_read: issuesNotRead,
     },
     standing_exceptions: {
       audit_baseline: auditBaseline,
       security_fix: securityFix,
     },
+    ci_runs_complete: ciRunsComplete,
     ci_runs: ciRuns,
   };
 }
@@ -663,29 +699,29 @@ function inspectDeploy(opts, gh, env) {
   if (!m) throw new GateError(`cannot parse repository from ${issue.url}`);
   const host = m[1];
   const slug = m[2];
+  requireRepo(pinnedRepo, slug);
   const repoOwner = slug.split('/')[0];
   const apiArgs = host === 'github.com' ? [] : ['--hostname', host];
 
   const commentPages = ghJson(gh, ['api', ...apiArgs, '--paginate', '--slurp', `repos/${slug}/issues/${opts.number}/comments?per_page=100`]);
   const comments = Array.isArray(commentPages) ? commentPages.flat() : [];
   const targetEsc = opts.target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const targetRe = new RegExp(`(^|[\\s\`"'(])${targetEsc}($|[\\s\`"').,;:])`);
+  const targetRe = new RegExp(`(?<![0-9A-Za-z._/@+-])${targetEsc}(?![0-9A-Za-z_/@+-]|\\.[0-9A-Za-z])`);
   const ownerComments = (Array.isArray(comments) ? comments : [])
     .filter((c) => (c.user?.login || '').toLowerCase() === repoOwner.toLowerCase() && String(c.body || '').trimStart().startsWith('Owner:'))
     .map((c) => {
       const body = String(c.body || '');
-      const firstLine = body.trim().split(/\r?\n/)[0].slice(0, 200);
       return {
         id: c.id,
         url: c.html_url || null,
         created_at: c.created_at,
         updated_at: c.updated_at,
-        first_line: firstLine,
-        matches_target: targetRe.test(body),
+        never_edited: c.updated_at === c.created_at,
+        body: body.trim(),
+        mentions_target: targetRe.test(body),
       };
     });
 
-  const latest = ownerComments[ownerComments.length - 1] || null;
   return {
     kind: 'deploy',
     repo: slug,
@@ -695,7 +731,7 @@ function inspectDeploy(opts, gh, env) {
     target: opts.target,
     repo_owner: repoOwner,
     owner_comments: ownerComments,
-    latest_owner_comment_matches_target: Boolean(latest?.matches_target),
+    any_owner_comment_mentions_target: ownerComments.some((c) => c.mentions_target),
     needs_judgment: true,
   };
 }
