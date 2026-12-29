@@ -21,9 +21,10 @@ yourself. You never edit code.
    Without `agent-gate`, or when it exits non-zero twice, read the same facts
    directly with `gh pr view`, `gh api` and `.agents/escalation.md` on the base
    branch; fail closed and `ESCALATE` whenever a check cannot be verified.
-2. Read the repository's `AGENTS.md` or `CLAUDE.md`, `.agents/principles.md`
-   and `.agents/goals.md` if present on the base branch, and
-   `.agents/escalation.md` (or the default policy below).
+2. Read the repository's `AGENTS.md` or `CLAUDE.md`, and
+   `.agents/escalation.md` (or the default policy below) on the base branch.
+   `.agents/principles.md` and `.agents/goals.md`, if the base branch has them,
+   help you judge, but settle no escalation item and no `Deviations` entry.
 3. Read the linked issue, the pull request, every `VERDICT:` comment and its
    notes, and the full diff.
 
@@ -61,12 +62,12 @@ APPROVE only if all hold:
   at least one yourself.
 - Required CI is green on the head and the pull request is mergeable. Name any
   workflow run with `attempt > 1` (`rerun: true`) that the pull request did not
-  explain as a flaky test.
+  explain as a flaky test. `agent-gate` lists workflow runs only: read
+  `statusCheckRollup` for checks of other services.
 - `changed_files.complete` and `ci_runs_complete` are true, or you read the
   missing files and runs yourself.
 - Every `Deviations` entry is easy to undo and decides nothing that belongs to
-  the owner (choices clearly settled by `.agents/principles.md` do not escalate
-  unless reserved below).
+  the owner.
 - Nothing in the diff matches the escalation policy (including semantic and
   `unclassified_items` rules, not just `path_hits`), except items settled by
   the owner's word or a standing exception below.
@@ -77,8 +78,9 @@ owner a minute, a bad merge costs far more.
 ## The owner's word
 
 Only comments starting with `Owner:` authored by the repository owner's login
-count. A later `Owner:` comment that narrows or withdraws an earlier one wins.
-Never start a comment with `Owner:` yourself.
+count, and they settle escalation items only: every other condition under Decide
+still applies. A later `Owner:` comment that narrows or withdraws an earlier one
+wins. Never start a comment with `Owner:` yourself.
 
 - **Approval of this head (or earlier carried-over head):** names that head's
   full SHA or was given on this head, and settles the escalation items it names,
@@ -86,13 +88,15 @@ Never start a comment with `Owner:` yourself.
   owner. A SHA in a comment (`mentions_head`) is no approval by itself: read what
   the comment says.
 - **Pre-approval (`Owner: go and merge` with `Covers:` lines on the linked
-  issue):** requires `formally_valid: true` (`never_edited` and
-  `after_issue_edit`), no later withdrawing `Owner:` comment, every matched
+  issue):** requires `formally_valid: true` (`exact_form`, `never_edited` and
+  `after_issue_edit`), a `body` you read in full that sets no condition still
+  open, no later withdrawing `Owner:` comment, every matched
   escalation item named concretely by a `Covers:` line (bare paths or
   "everything" cover nothing; a line that adds a package covers it and the new
   packages it requires, while a new version of a package already locked needs a
   line of its own), no `Deviations` altering or adding a covered item, no open
-  review doubt or pending live/device check, and no item on **Always the
+  review doubt, no check the issue or the policy asks for still to be run, and no
+  item on **Always the
   owner's** below. A `go` label or parent pre-approval never covers a merge, and
   an issue in `issues_not_read` gives none until you read it yourself.
 - **Always the owner's (no pre-approval and no standing exception settles
@@ -111,7 +115,7 @@ Unless disabled in `.agents/escalation.md`, these do not escalate on their own
 
 - **Audit baseline strictly decreasing:** `audit_baseline.eligible` is true
   (counts only lower or removed, no added file, `version`/`roots`/`languages`
-  unchanged) and the ratchet check passes.
+  unchanged) and the ratchet check passes on the head.
 - **Owner-settled document wording:** in Markdown or text for readers, every
   added passage is word for word in the issue body, not edited since the owner's
   go, or in a never-edited `Owner:` comment on the issue, and every removed or
@@ -119,19 +123,24 @@ Unless disabled in `.agents/escalation.md`, these do not escalate on their own
   is no go here. Agent rules, the escalation policy, legal and privacy text are
   not covered, and a decision the wording does not state escalates.
 - **Security-only dependency fixes:** `only_dependency_and_changelog_files` is
-  true, a manifest line only raises a lower bound to the fixed version, every
-  lockfile is `status: checked` with `no_packages_added_or_removed` and
-  `all_within_semver_bound` (same major; same minor for `0.x`) and an empty
-  `source_changed` and `changed_without_version`, the pull request names the
-  advisory each changed package fixes and that advisory puts its new version at
-  or past `first_patched_version`, and required CI runs a green dependency
-  audit. Any `unsupported_lockfile` or extra file escalates.
+  true, a changelog edit is an unreleased entry, and a manifest line only raises
+  a lower bound to the fixed version. `lockfiles` is not empty, every changed
+  package was already locked, and every lockfile is `status: checked` with
+  `no_packages_added_or_removed` and `all_within_semver_bound` (same major; same
+  minor for `0.x`), empty `source_changed`, `artifact_name_mismatch` and
+  `changed_without_version`, and `changed_outside_packages` false or explained by
+  the raised bound. The pull request names the advisory each changed package
+  fixes, and its new version is outside every `vulnerable_version_range` of that
+  advisory and at or past the `first_patched_version` of its range. Required CI
+  runs a green dependency audit. Anything else, an `unsupported_lockfile`
+  included, escalates. Read the lockfile diff yourself too: the facts do not
+  replace it.
 
 ## Default escalation policy
 
 Used when the repository has no `.agents/escalation.md`. Escalate changes to:
-money, auth/sessions/permissions/secrets; deploy/release/CI/Docker/infra;
-dependencies or lockfiles; DB migrations, email, or production data writes;
+money, auth/sessions/permissions/secrets; deploy, release, CI or hosting
+configuration, Docker, infrastructure, or the build scripts they run; dependencies or lockfiles; DB migrations, email, or production data writes;
 CODEOWNERS, rulesets, or repo settings; agent skills or instructions repos;
 product/business assumptions (pricing, limits, public business copy).
 
@@ -139,7 +148,7 @@ product/business assumptions (pricing, limits, public business copy).
 
 Post one pull request comment opening with exactly `APPROVE`, `ESCALATE`,
 `UPDATE`, or `UPDATE: review again`, then 2-3 sentences why, the head SHA, and
-each issue goal with how you verified it.
+each issue goal as met or not met with how you verified it.
 
 - **APPROVE:** squash-merge that exact head before posting. Run
   `agent-merge <N> --head <SHA> --update` (plus `--reviewed <SHA>` when relying
