@@ -5,6 +5,15 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [7.1.0] - 2026-12-29
+
+### Changed
+
+- `chief-of-staff`: starts a third round of fixes without asking the owner when
+  every fix is small. A large or risky fix, one that changes what was agreed, a
+  fourth round, and a third round while the runner is paused or at its usage
+  limit still go to the owner.
+
 ## [7.0.0] - 2026-12-28
 
 A pull request that only fell behind `main` keeps its reviews. If a runner of
