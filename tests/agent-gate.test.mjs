@@ -9,6 +9,7 @@ import {
   checkAuditBaseline,
   diffLockfilePackages,
   globToRegExp,
+  lockfileRest,
   looksLikePathPattern,
   parseEscalationPolicy,
   parseLockfilePackages,
@@ -307,7 +308,7 @@ test('security fix helper checks uv.lock semver bounds, reports unsupported lock
     },
     advisories: {
       'advisories?ghsa_id=GHSA-aaaa-bbbb-cccc': [{
-        vulnerabilities: [{ package: { name: 'httpx' }, first_patched_version: '0.27.2' }],
+        vulnerabilities: [{ package: { name: 'httpx' }, vulnerable_version_range: '< 0.27.2', first_patched_version: '0.27.2' }],
       }],
     },
   });
@@ -318,7 +319,7 @@ test('security fix helper checks uv.lock semver bounds, reports unsupported lock
   assert.equal(sf.only_dependency_and_changelog_files, true);
   assert.equal(sf.lockfiles.find((l) => l.path === 'uv.lock').status, 'checked');
   assert.equal(sf.lockfiles.find((l) => l.path === 'poetry.lock').status, 'unsupported_lockfile');
-  assert.equal(sf.advisories[0].vulnerabilities[0].first_patched_version, '0.27.2');
+  assert.deepEqual(sf.advisories[0].vulnerabilities[0], { package: 'httpx', vulnerable_version_range: '< 0.27.2', first_patched_version: '0.27.2' });
 });
 
 test('deploy subcommand checks repo owner and exact target SHA/version and surfaces later withdrawals', (t) => {
@@ -467,4 +468,45 @@ test('a branch that is only behind is compared with the commit it left, the poli
   assert.deepEqual(r.json.standing_exceptions.security_fix.lockfiles[0].changed, [{ name: 'httpx', from: ['1.0.0'], to: ['1.0.1'], within_semver_bound: true }]);
   assert.equal(r.json.standing_exceptions.audit_baseline.eligible, true);
   assert.equal(r.json.escalation_policy.source, 'repo');
+});
+
+test('a download that is not the package at that version is reported, also when the version moved', () => {
+  const uv = (version, url) => `version = 1\n\n[[package]]\nname = "good-lib"\nversion = "${version}"\nsource = { registry = "https://pypi.org/simple" }\nwheels = [\n    { url = "${url}", hash = "sha256:aa" },\n]\n`;
+  const host = 'https://files.pythonhosted.org/packages/ab';
+  const diff = (file, a, b) => diffLockfilePackages(parseLockfilePackages(file, a), parseLockfilePackages(file, b));
+  const before = uv('1.0.0', `${host}/good_lib-1.0.0-py3-none-any.whl`);
+  const clean = diff('uv.lock', before, uv('1.0.1', `${host}/good_lib-1.0.1-py3-none-any.whl`));
+  assert.deepEqual([clean.source_changed, clean.artifact_name_mismatch], [[], []]);
+  assert.deepEqual(diff('uv.lock', before, uv('1.0.1', 'https://evil.example/good_lib-1.0.1-py3-none-any.whl')).source_changed, ['good-lib']);
+  assert.deepEqual(diff('uv.lock', before, uv('1.0.1', `${host}/evil-9.9.9-py3-none-any.whl`)).artifact_name_mismatch, ['good-lib']);
+  const npm = (version, path, extra = {}) => JSON.stringify({ packages: { '': {}, 'node_modules/@s/good': { version, resolved: `https://registry.npmjs.org/${path}`, ...extra } } });
+  const npmBefore = npm('1.0.0', '@s/good/-/good-1.0.0.tgz');
+  assert.deepEqual(diff('package-lock.json', npmBefore, npm('1.0.1', '@s/good/-/good-1.0.1.tgz')).artifact_name_mismatch, []);
+  assert.deepEqual(diff('package-lock.json', npmBefore, npm('1.0.1', 'evil/-/evil-9.9.9.tgz')).artifact_name_mismatch, ['@s/good']);
+  assert.deepEqual(diff('package-lock.json', npmBefore, npm('1.0.1', '@s/good/-/good-1.0.1.tgz', { name: 'evil' })).artifact_name_mismatch, ['@s/good']);
+});
+
+test('a table header the parser does not know makes the lockfile unsupported instead of hiding a package', () => {
+  const good = '[[package]]\nname = "good"\nversion = "1.0.0"\n';
+  for (const header of ['[[package]] # x', ' [[package]]', '[[ package ]]', '[["package"]]']) {
+    assert.equal(parseLockfilePackages('uv.lock', `${good}${header}\nname = "evil"\nversion = "1.0.0"\n`), null, header);
+  }
+  assert.ok(parseLockfilePackages('uv.lock', `${good}[package.metadata]\nrequires-dist = []\n[[package.metadata.x]]\n`));
+  assert.notEqual(lockfileRest('uv.lock', `a = 1\n${good}`), lockfileRest('uv.lock', `a = 2\n${good}`));
+});
+
+test('conditions and wrapped lines of a pre-approval stay visible', (t) => {
+  const fixture = baseFixture();
+  const body = 'Owner: go and merge only after I tested it\nCovers:\n- ci.yml: add the cache step,\n  but keep permissions read-only\n- docs/API.md: add x\n\nNot before February.';
+  fixture.issues[10].comments.nodes = [
+    { url: 'u1', author: { login: 'acme' }, createdAt: '2026-12-28T09:40:00Z', updatedAt: '2026-12-28T09:40:00Z', body },
+    { url: 'u2', author: { login: 'acme' }, createdAt: '2026-12-28T09:50:00Z', updatedAt: '2026-12-28T09:50:00Z', body: 'owner: stop' },
+  ];
+  const r = runGate(t, ['pr', '42'], fixture);
+  assert.equal(r.status, 0, r.stderr);
+  const [pre] = r.json.owner_comments.pre_approvals;
+  assert.equal(pre.formally_valid, false);
+  assert.equal(pre.body, body);
+  assert.deepEqual(pre.covers_lines, ['ci.yml: add the cache step, but keep permissions read-only', 'docs/API.md: add x']);
+  assert.equal(pre.later_owner_comments[0].body, 'owner: stop');
 });

@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const SHA_RE = /^[0-9a-f]{40}$/;
 const REPO_RE = /^([A-Za-z0-9.-]+\/)?[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+// Why: a withdrawal typed as "owner:" must not go unseen; the exact form is checked where an approval is judged.
+const OWNER_RE = /^\s*owner\s*:/i;
 const NUM_RE = /^[1-9][0-9]*$/;
 const VERSION_RE = /^[A-Za-z@/_-]*[0-9]+(\.[0-9A-Za-z_+-]+)+$/;
 const ISSUE_REF_RE = /^(?:Closes|Refs)\s+#([0-9]{1,7})[ \t\r]*$/gm;
@@ -324,25 +326,38 @@ export function withinSecuritySemverBound(oldVer, newVer) {
 }
 
 // Name -> versions, where each came from, and the whole entries, so a swapped
-// source or hash under an unchanged version still shows.
+// source or hash under an unchanged version still shows, and so does a download
+// whose file name is not that package at that version.
 export function parseLockfilePackages(filename, content) {
   const base = filename.split('/').pop();
   const pkgs = new Map();
-  const add = (name, version, source, entry) => {
-    if (!pkgs.has(name)) pkgs.set(name, { versions: new Set(), sources: new Set(), entries: [] });
+  const add = (name, version, source, entry, artifactsMatch) => {
+    if (!pkgs.has(name)) pkgs.set(name, { versions: new Set(), sources: new Set(), entries: [], artifactsMatch: true });
     const pkg = pkgs.get(name);
     pkg.versions.add(version);
     pkg.sources.add(source);
     pkg.entries.push(entry);
+    pkg.artifactsMatch &&= artifactsMatch;
   };
   if (base === 'uv.lock' || base === 'Cargo.lock') {
-    const blocks = content.split(/^\[\[package\]\]\s*$/m).slice(1);
+    // Why: a table header in a form this parser does not split at would hide its package inside the one before it.
+    const headers = content.split(/\r?\n/).filter((line) => /^\s*\[/.test(line));
+    if (headers.some((line) => !/^(\[\[package\]\]|\[(package|manifest|metadata|options)(\.[\w.-]+)?\]|\[\[(package|manifest)\.[\w.-]+\]\])$/.test(line))) return null;
+    const blocks = content.split(/^\[\[package\]\]$/m).slice(1);
     for (const block of blocks) {
       const name = /^name\s*=\s*"([^"]+)"/m.exec(block)?.[1];
       const version = /^version\s*=\s*"([^"]+)"/m.exec(block)?.[1];
       const source = /^source\s*=\s*(.+?)\s*$/m.exec(block)?.[1] || '';
       if (!name) return null;
-      add(name, version || '', source, block.trim());
+      const urls = [...block.matchAll(/"([^"]*:\/\/[^"]*)"/g)].map((m) => m[1]).filter((url) => !source.includes(url));
+      const plain = (text) => text.toLowerCase().replace(/[-_.+]+/g, '-');
+      const wanted = plain(`${name}-${version}`);
+      const artifactsMatch = urls.every((url) => {
+        const fileName = plain(decodeURIComponent(url.split(/[?#]/)[0].split('/').pop()));
+        return fileName.startsWith(`${wanted}-`);
+      });
+      const hosts = [...new Set(urls.map((url) => url.split('/').slice(0, 3).join('/')))].sort();
+      add(name, version || '', [source, ...hosts].join(' '), block.trim(), artifactsMatch);
     }
     return pkgs.size ? pkgs : null;
   }
@@ -353,12 +368,24 @@ export function parseLockfilePackages(filename, content) {
       if (!k) continue;
       const name = k.replace(/^.*node_modules\//, '');
       let source = v?.link ? 'link' : '';
-      if (v?.resolved && !v.link) source = /^https?:/.test(v.resolved) ? new URL(v.resolved).origin : v.resolved;
-      add(name, v?.version || '', source, JSON.stringify([k, v]));
+      let artifactsMatch = !v?.name || v.name === name;
+      if (v?.resolved && !v.link) {
+        const remote = /^https?:/.test(v.resolved);
+        source = remote ? new URL(v.resolved).origin : v.resolved;
+        artifactsMatch &&= remote && decodeURIComponent(new URL(v.resolved).pathname).endsWith(`/${name}/-/${name.split('/').pop()}-${v.version}.tgz`);
+      }
+      add(name, v?.version || '', source, JSON.stringify([k, v]), artifactsMatch);
     }
     return pkgs;
   }
   return null;
+}
+
+// What a lockfile holds besides its packages: the header, options, the project's own npm entry.
+export function lockfileRest(filename, content) {
+  if (filename.split('/').pop() !== 'package-lock.json') return content.split(/^\[\[package\]\]$/m)[0].trim();
+  const { packages, dependencies, ...rest } = JSON.parse(content);
+  return JSON.stringify([rest, packages?.['']]);
 }
 
 export function diffLockfilePackages(basePkgs, headPkgs) {
@@ -367,11 +394,13 @@ export function diffLockfilePackages(basePkgs, headPkgs) {
   const changed = [];
   const sourceChanged = [];
   const changedWithoutVersion = [];
+  const artifactMismatch = [];
   const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
   for (const [name, before] of basePkgs) {
     const after = headPkgs.get(name);
     if (!after) continue;
     if (!same(before.sources, after.sources)) sourceChanged.push(name);
+    if (!after.artifactsMatch && !same(before.entries, after.entries)) artifactMismatch.push(name);
     if (!same(before.versions, after.versions)) {
       const from = [...before.versions].sort();
       const to = [...after.versions].sort();
@@ -386,6 +415,7 @@ export function diffLockfilePackages(basePkgs, headPkgs) {
     removed,
     changed,
     source_changed: sourceChanged,
+    artifact_name_mismatch: artifactMismatch,
     changed_without_version: changedWithoutVersion,
     no_packages_added_or_removed: added.length === 0 && removed.length === 0,
     all_within_semver_bound: changed.every((c) => c.within_semver_bound),
@@ -404,6 +434,8 @@ export function parseCoversLines(body) {
     if (!inCovers) continue;
     if (/^\s*-\s+/.test(line)) {
       covers.push(line.replace(/^\s*-\s+/, '').trim());
+    } else if (covers.length > 0 && /^\s+\S/.test(line)) {
+      covers[covers.length - 1] += ` ${line.trim()}`;
     } else if (line.trim() === '') {
       if (covers.length > 0) break;
     } else {
@@ -474,7 +506,7 @@ function inspectPr(opts, gh, env) {
     ? parseEscalationPolicy(policyText)
     : {
       rules: DEFAULT_ESCALATION_PATTERNS.map((p) => ({ patterns: [p], excerpt: `default escalation pattern ${p}` })),
-      unclassified: ['money, auth, sessions, permissions, secrets, DB migrations, email, production writes, deploy or release scripts, skills/agent instructions, product/business decisions'],
+      unclassified: ['money, auth, sessions, permissions, secrets, DB migrations, email, production writes, deploy, release, CI or hosting configuration and the build scripts it runs, skills/agent instructions, product/business decisions'],
       section_found: null,
     };
   const pathHits = matchEscalationPaths(files, parsedPolicy.rules);
@@ -497,7 +529,7 @@ function inspectPr(opts, gh, env) {
   const prCommentPages = ghJson(gh, ['api', ...apiArgs, '--paginate', '--slurp', `repos/${slug}/issues/${opts.number}/comments?per_page=100`]);
   const prComments = Array.isArray(prCommentPages) ? prCommentPages.flat() : [];
   const ownerHeadComments = (Array.isArray(prComments) ? prComments : [])
-    .filter((c) => (c.user?.login || '').toLowerCase() === repoOwner.toLowerCase() && String(c.body || '').trimStart().startsWith('Owner:'))
+    .filter((c) => (c.user?.login || '').toLowerCase() === repoOwner.toLowerCase() && OWNER_RE.test(c.body || ''))
     .map((c) => {
       const shas = extractFullShas(c.body);
       return {
@@ -527,11 +559,13 @@ function inspectPr(opts, gh, env) {
     }
     if (issue.comments?.pageInfo?.hasPreviousPage) issuesNotRead.push(`${issue.url}: only the newest 100 comments were read`);
     const ownerIssueComments = (issue.comments?.nodes || [])
-      .filter((c) => (c.author?.login || '').toLowerCase() === repoOwner.toLowerCase() && String(c.body || '').trimStart().startsWith('Owner:'));
+      .filter((c) => (c.author?.login || '').toLowerCase() === repoOwner.toLowerCase() && OWNER_RE.test(c.body || ''));
     for (let idx = 0; idx < ownerIssueComments.length; idx++) {
       const c = ownerIssueComments[idx];
       const firstLine = String(c.body || '').trim().split(/\r?\n/)[0];
       if (!/^Owner:\s*go and merge\b/i.test(firstLine)) continue;
+      // Why: "go and merge once I tested it" is a condition, not the agreed form.
+      const exactForm = /^Owner:\s*go and merge\.?$/.test(firstLine.trim());
       const neverEdited = c.updatedAt === c.createdAt;
       const afterIssueEdit = !issue.lastEditedAt || c.createdAt > issue.lastEditedAt;
       const laterOwnerComments = ownerIssueComments.slice(idx + 1).map((l) => ({
@@ -545,9 +579,11 @@ function inspectPr(opts, gh, env) {
         created_at: c.createdAt,
         updated_at: c.updatedAt,
         issue_last_edited_at: issue.lastEditedAt,
+        body: String(c.body || '').trim(),
+        exact_form: exactForm,
         never_edited: neverEdited,
         after_issue_edit: afterIssueEdit,
-        formally_valid: neverEdited && afterIssueEdit,
+        formally_valid: exactForm && neverEdited && afterIssueEdit,
         covers_lines: parseCoversLines(c.body),
         later_owner_comments: laterOwnerComments,
       });
@@ -591,7 +627,7 @@ function inspectPr(opts, gh, env) {
           const basePkgs = parseLockfilePackages(f.path, baseLock);
           const headPkgs = parseLockfilePackages(f.path, headLock);
           lockfiles.push(basePkgs && headPkgs
-            ? { path: f.path, status: 'checked', ...diffLockfilePackages(basePkgs, headPkgs) }
+            ? { path: f.path, status: 'checked', ...diffLockfilePackages(basePkgs, headPkgs), changed_outside_packages: lockfileRest(f.path, baseLock) !== lockfileRest(f.path, headLock) }
             : { path: f.path, status: 'unsupported_lockfile' });
         }
       }
@@ -607,6 +643,7 @@ function inspectPr(opts, gh, env) {
         found: Boolean(first),
         vulnerabilities: (first?.vulnerabilities || []).map((v) => ({
           package: v.package?.name || null,
+          vulnerable_version_range: v.vulnerable_version_range || null,
           first_patched_version: v.first_patched_version || null,
         })),
       });
@@ -619,6 +656,7 @@ function inspectPr(opts, gh, env) {
         found: Boolean(first),
         vulnerabilities: (first?.vulnerabilities || []).map((v) => ({
           package: v.package?.name || null,
+          vulnerable_version_range: v.vulnerable_version_range || null,
           first_patched_version: v.first_patched_version || null,
         })),
       });
@@ -708,7 +746,7 @@ function inspectDeploy(opts, gh, env) {
   const targetEsc = opts.target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const targetRe = new RegExp(`(?<![0-9A-Za-z._/@+-])${targetEsc}(?![0-9A-Za-z_/@+-]|\\.[0-9A-Za-z])`);
   const ownerComments = (Array.isArray(comments) ? comments : [])
-    .filter((c) => (c.user?.login || '').toLowerCase() === repoOwner.toLowerCase() && String(c.body || '').trimStart().startsWith('Owner:'))
+    .filter((c) => (c.user?.login || '').toLowerCase() === repoOwner.toLowerCase() && OWNER_RE.test(c.body || ''))
     .map((c) => {
       const body = String(c.body || '');
       return {
