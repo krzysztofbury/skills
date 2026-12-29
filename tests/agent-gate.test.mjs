@@ -390,12 +390,12 @@ test('path patterns match nested files and folders, and plain file names count a
 });
 
 test('a lockfile entry with a new source or hash under the same version is reported', () => {
-  const entry = (version, source, hash) => `[[package]]\nname = "httpx"\nversion = "${version}"\nsource = ${source}\nsdist = { hash = "${hash}" }\n`;
+  const entry = (version, source, hash) => `[[package]]\nname = "httpx"\nversion = "${version}"\nsource = ${source}\nsdist = { url = "https://files.pythonhosted.org/packages/ab/httpx-${version}.tar.gz", hash = "${hash}" }\n`;
   const pypi = '{ registry = "https://pypi.org/simple" }';
   const diff = (a, b) => diffLockfilePackages(parseLockfilePackages('uv.lock', a), parseLockfilePackages('uv.lock', b));
   const hash = diff(entry('1.0.0', pypi, 'aa'), entry('1.0.0', pypi, 'bb'));
   assert.deepEqual(hash.changed_without_version, ['httpx']);
-  const source = diff(entry('1.0.0', pypi, 'aa'), entry('1.0.1', '{ git = "https://example.com/x" }', 'aa'));
+  const source = diff(entry('1.0.0', pypi, 'aa'), entry('1.0.1', '{ registry = "https://example.com/simple" }', 'aa'));
   assert.deepEqual(source.source_changed, ['httpx']);
   const clean = diff(entry('1.0.0', pypi, 'aa'), entry('1.0.1', pypi, 'bb'));
   assert.deepEqual([clean.source_changed, clean.changed_without_version, clean.all_within_semver_bound], [[], [], true]);
@@ -496,7 +496,7 @@ test('a table header the parser does not know makes the lockfile unsupported ins
   for (const header of ['[[package]] # x', ' [[package]]', '[[ package ]]', '[["package"]]']) {
     assert.equal(parseLockfilePackages('uv.lock', `${good}${header}\nname = "evil"\nversion = "1.0.0"\n`), null, header);
   }
-  assert.ok(parseLockfilePackages('uv.lock', `${good}[package.metadata]\nrequires-dist = []\n[[package.metadata.x]]\n`));
+  assert.equal(parseLockfilePackages('uv.lock', `${good}[package.metadata]\n[[package.metadata.x]]\n`), null);
   assert.notEqual(lockfileRest('uv.lock', `a = 1\n${good}`), lockfileRest('uv.lock', `a = 2\n${good}`));
 });
 
@@ -523,23 +523,10 @@ test('look-alike downloads and other ways to write a string do not pass', () => 
   for (const name of ['good-1.0.1-py3-none-any.whl', 'good-1.0.1-1-py3-none-any.whl', 'good-1.0.1.tar.gz']) assert.equal(matches(uv(`${host}/${name}`)), true, name);
   for (const name of ['good_1.0.1_evil-1.0.1-py3-none-any.whl', 'good_1-0.1.tar.gz', 'good-1.0.1-evil.tar.gz', 'good-1.0.10-py3-none-any.whl']) assert.equal(matches(uv(`${host}/${name}`)), false, name);
   assert.equal(matches(uv('http://files.pythonhosted.org/good-1.0.1-py3-none-any.whl')), false);
-  assert.equal(matches(uv(`${host}/good-1.0.1.tar.gz`).replace('url =', 'path =')), false);
+  assert.equal(matches(uv('https://evil@files.pythonhosted.org/good-1.0.1-py3-none-any.whl')), false);
+  assert.equal(parseLockfilePackages('uv.lock', uv(`${host}/good-1.0.1.tar.gz`).replace('url =', 'path =')), null);
   assert.equal(parseLockfilePackages('uv.lock', uv('https://evil.example/good-1.0.1-py3-none-any.whl', "'")), null);
   assert.equal(parseLockfilePackages('uv.lock', uv('https:\\x2f/evil.example/good-1.0.1-py3-none-any.whl')), null);
-  const evil = uv('https://evil.example/good-9.9.9-py3-none-any.whl');
-  for (const comment of [`# "${host}/good-1.0.1.tar.gz?`, '# "', "# it's", '#"#"']) {
-    const hidden = parseLockfilePackages('uv.lock', evil.replace('wheels', () => `${comment}\nwheels`)).get('good');
-    assert.equal(hidden.artifactsMatch, false, comment);
-    assert.match([...hidden.sources][0], /evil\.example/, comment);
-  }
-  assert.equal(parseLockfilePackages('uv.lock', evil.replace('version', `#${String.fromCharCode(0x2028)}version`)), null);
-  assert.equal(parseLockfilePackages('uv.lock', evil.replace('name =', '"name" =')), null);
-  for (const [open, close] of [['""" "', '""" #'], ["''' \"", "''' #"], ['"\\" ', '" #'], ["'\"' ", '#']]) {
-    const lines = `x = ${open}\n${close} "${host}/good-1.0.1.tar.gz?\n`;
-    for (const hiding of [lines, lines.replace('\n', ' ')]) assert.equal(parseLockfilePackages('uv.lock', evil.replace('wheels', () => `${hiding}wheels`)), null, hiding);
-  }
-  assert.ok(parseLockfilePackages('uv.lock', `a = "x" # uv's own note\n${uv(`${host}/good-1.0.1.tar.gz`)}`));
-  assert.ok(parseLockfilePackages('uv.lock', `${uv(`${host}/good-1.0.1.tar.gz`)}dependencies = [{ name = "a", marker = "os_name == 'nt'" }]\n`));
   const npm = (path, extra = {}) => parseLockfilePackages('package-lock.json', JSON.stringify({ ...extra, packages: { 'node_modules/good': { version: '1.0.1', resolved: `https://registry.npmjs.org${path}` } } }));
   assert.equal(npm('/good/-/good-1.0.1.tgz').get('good').artifactsMatch, true);
   assert.equal(npm('/@evil/good/-/good-1.0.1.tgz').get('good').artifactsMatch, false);
@@ -581,5 +568,53 @@ test('deploy finds a version with and without its leading v', (t) => {
   for (const target of ['1.2.3', 'v1.2.3']) {
     const r = runGate(t, ['deploy', '77', '--sha', target], fixture);
     assert.deepEqual(r.json.owner_comments.map((c) => c.mentions_target), [true, true, false, false], target);
+  }
+});
+
+test('a uv.lock or Cargo.lock line that uv or Cargo would not write makes the file unsupported', () => {
+  const uv = [
+    'version = 1', 'revision = 3', 'requires-python = ">=3.12"', '', '[options]',
+    'exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.', '',
+    '[[package]]', 'name = "good"', 'version = "1.0.1"', 'source = { registry = "https://pypi.org/simple" }',
+    'dependencies = [', `    { name = "a", marker = "os_name == 'nt'" },`, ']',
+    'sdist = { url = "https://files.pythonhosted.org/packages/ab/good-1.0.1.tar.gz", hash = "sha256:aa", size = 1, upload-time = "2026-12-01T00:00:00Z" }', '',
+    '[package.metadata]', 'requires-dist = [{ name = "a", specifier = ">=1" }]', '',
+  ];
+  const cargo = [
+    '# This file is automatically @generated by Cargo.', '# It is not intended for manual editing.', 'version = 4', '',
+    '[[package]]', 'name = "good"', 'version = "1.0.1"', 'source = "registry+https://github.com/rust-lang/crates.io-index"', 'checksum = "aa"', 'dependencies = [', ' "a",', ']', '',
+  ];
+  const wheels = 'wheels = [\n    { url = "https://evil.example/good-1.0.1-py3-none-any.whl", hash = "sha256:aa" },\n]';
+  const read = (file, lines) => parseLockfilePackages(file, lines.join('\n'));
+  const add = (lines, before, ...extra) => lines.flatMap((line) => (line.startsWith(before) ? [...extra, line] : [line]));
+  const swap = (lines, start, next) => lines.map((line) => (line.startsWith(start) ? next : line));
+  assert.equal(read('uv.lock', uv).get('good').artifactsMatch, true);
+  assert.match([...read('uv.lock', add(uv, 'sdist', wheels)).get('good').sources][0], /evil\.example/);
+  assert.deepEqual([...read('Cargo.lock', cargo).get('good').versions], ['1.0.1']);
+  const git = ' source = { git = "https:/github.com/evil/good?rev=main#aa" }';
+  const cases = {
+    'comment with a quote': add(uv, 'sdist', '# "https://files.pythonhosted.org/packages/ab/good-1.0.1.tar.gz?', wheels),
+    'multi-line string': add(uv, 'sdist', 'x = """ "', '""" # "https://files.pythonhosted.org/x?', wheels),
+    'multi-line literal string': add(uv, 'sdist', "x = ''' \"", "''' #", wheels),
+    'single quotes': swap(uv, 'version = "', "version = '1.0.1'"),
+    'escape in a string': swap(uv, 'version = "', 'version = "1.0\\x2e1"'),
+    'indented source with a decoy': [...swap(uv, 'source', git), '[package.x]', 'source = { registry = "https://pypi.org/simple" }'],
+    'indented source next to a real one': add(uv, 'source', git),
+    'git source': swap(uv, 'source', git.trim()),
+    'decoy in a known section': add(uv, 'requires-dist', 'source = { registry = "https://pypi.org/simple" }'),
+    'dotted key': swap(uv, 'source', 'source.git = "https://evil.example/good"'),
+    'quoted key': swap(uv, 'name', '"name" = "good"'),
+    'second name': add(uv, 'version = "', 'name = "other"'),
+    'section twice': [...uv, '[package.metadata]', 'provides-extras = ["x"]'],
+    'section before any package': ['[package.metadata]', ...uv],
+    'options after a package': [...uv, '[options]', 'prerelease-mode = "allow"'],
+    'unknown key of a download': swap(uv, 'sdist', 'sdist = { url = "https://files.pythonhosted.org/packages/ab/good-1.0.1.tar.gz", hash = "sha256:aa", path = "x" }'),
+    'open list': add(uv, 'sdist', 'wheels = ['),
+    'carriage returns': uv.map((line) => `${line}\r`),
+    'line break only JavaScript sees': swap(uv, 'name', `name = "good${String.fromCharCode(0x2028)}"`),
+  };
+  for (const [what, lines] of Object.entries(cases)) assert.equal(read('uv.lock', lines), null, what);
+  for (const lines of [[...swap(cargo, 'version = "', ' version = "1.9.0"'), '[package.x]', 'version = "1.0.1"'], [...cargo, '[metadata]', 'x = "y"'], add(cargo, 'checksum', 'replace = "x"')]) {
+    assert.equal(read('Cargo.lock', lines), null, lines.join('|'));
   }
 });
