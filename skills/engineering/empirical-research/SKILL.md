@@ -41,7 +41,7 @@ When a decisive unknown can be measured or reproduced locally, test it instead
 of guessing:
 
 - run a read-only query, codebase count, micro-benchmark, or minimal throwaway
-  spike in `$TMPDIR` (never leave scratch files in the repository);
+  spike in a `mktemp -d` folder (never leave scratch files in the repository);
 - record the exact command, inputs, and raw result.
 
 If an empirical check requires live access, credentials, external telemetry, or
@@ -52,8 +52,7 @@ exact check that would settle it. Never extrapolate or fabricate measurements.
 ## 5. Deliver one verdict
 
 The first line of the report is **only** `VERDICT: KILL`, `VERDICT: RESHAPE`,
-or `VERDICT: BUILD` and nothing else (no trailing summary on line 1), so a
-coordinator can parse it directly:
+or `VERDICT: BUILD` and nothing else (no trailing summary on line 1):
 
 - `VERDICT: KILL`: conflicts with a durable principle, moves no real goal, or
   the empirical check disproved the premise. Name the evidence and the simpler
@@ -73,5 +72,5 @@ goals** (naming `.agents/principles.md` and `.agents/goals.md` when present),
 
 - Read-only against the repository: never edit tracked files, open branches or
   pull requests, or file issues.
-- Delete any scratch spike created in `$TMPDIR` before finishing.
+- Delete the `mktemp -d` folder before finishing.
 - Never claim a measurement you did not run or a file you did not read.
