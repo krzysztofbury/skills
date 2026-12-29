@@ -62,9 +62,9 @@ APPROVE only if all hold:
   at least one yourself.
 - Required CI is green on the head and the pull request is mergeable. Name any
   workflow run with `attempt > 1` (`rerun: true`) that the pull request did not
-  explain as a flaky test. `agent-gate` lists workflow runs only: read
-  `statusCheckRollup` for checks of other services.
-- `changed_files.complete` and `ci_runs_complete` are true, or you read the
+  explain as a flaky test. `status_checks` also holds the checks of other
+  services.
+- `changed_files.complete` and `workflow_runs_complete` are true, or you read the
   missing files and runs yourself.
 - Every `Deviations` entry is easy to undo and decides nothing that belongs to
   the owner.
@@ -80,7 +80,7 @@ owner a minute, a bad merge costs far more.
 Only comments starting with `Owner:` authored by the repository owner's login
 count, and they settle escalation items only: every other condition under Decide
 still applies. A later `Owner:` comment that narrows or withdraws an earlier one
-wins. Never start a comment with `Owner:` yourself.
+wins, a withdrawal in any letter case. Never start a comment with `Owner:` yourself.
 
 - **Approval of this head (or earlier carried-over head):** names that head's
   full SHA or was given on this head, and settles the escalation items it names,
@@ -98,7 +98,8 @@ wins. Never start a comment with `Owner:` yourself.
   review doubt, no check the issue or the policy asks for still to be run, and no
   item on **Always the
   owner's** below. A `go` label or parent pre-approval never covers a merge, and
-  an issue in `issues_not_read` gives none until you read it yourself.
+  an issue in `issues_not_read` or `other_references` gives none until you read it
+  yourself. A hold on a linked issue (`on_linked_issues`) counts as a withdrawal.
 - **Always the owner's (no pre-approval and no standing exception settles
   these, only an approval of the head):** money; login and access; secrets
   (one that is kept included); private data; database migrations; production: a
@@ -127,9 +128,9 @@ Unless disabled in `.agents/escalation.md`, these do not escalate on their own
   a lower bound to the fixed version. `lockfiles` is not empty, every changed
   package was already locked, and every lockfile is `status: checked` with
   `no_packages_added_or_removed` and `all_within_semver_bound` (same major; same
-  minor for `0.x`), empty `source_changed`, `artifact_name_mismatch` and
-  `changed_without_version`, and `changed_outside_packages` false or explained by
-  the raised bound. The pull request names the advisory each changed package
+  minor for `0.x`), empty `source_changed` and `artifact_name_mismatch`, and nothing in
+  `changed_without_version` or `changed_outside_packages` but the project's own
+  entry repeating the raised bound. The pull request names the advisory each changed package
   fixes, and its new version is outside every `vulnerable_version_range` of that
   advisory and at or past the `first_patched_version` of its range. Required CI
   runs a green dependency audit. Anything else, an `unsupported_lockfile`
