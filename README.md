@@ -20,7 +20,8 @@ Gemini CLI, and Antigravity.
   `.agents/merge-allowlist` on the base branch when the repository has one,
   keeps the reviews of an earlier head only when nothing but the base branch was
   merged in since, and squash-merges the head it waited on
-  (`agent-merge --help`), and
+  (`agent-merge --help`), `agent-gate`, a read-only deterministic fact
+  collector for pull request and deploy approval checks (`agent-gate --help`), and
   model-free OpenCode checks for council isolation and skill discovery.
 
 ## Available Skills
@@ -41,6 +42,7 @@ see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `engineering` | `test-audit` | Sort tests into Business, Stale, Coverage Assert or Failsafe, delete or mark them with an issue, and ratchet the rest; also the bar for writing a test. |
 | `engineering` | `comment-audit` | Sort comments into Tautology, Excuse, Stale or Decision Record, delete or file them, keep decisions as `# Why:` or an ADR, and ratchet the count. |
 | `engineering` | `architect` | Split a large or open-ended issue into a decision record and intent-shaped child issues with `Blocked by` edges: `PLAN: READY` or `BLOCKED`. |
+| `engineering` | `empirical-research` | Test a proposed feature, refactor, or idea against project principles, measurable goals, and primary evidence with a bounded check: `VERDICT: KILL`, `RESHAPE`, or `BUILD`. |
 | `engineering` | `devops` | CI, infrastructure and release changes as pull requests, and production deploys only after the owner approves the exact commit: `DEPLOY: DONE` or `BLOCKED`. |
 | `engineering` | `security-auditor` | Security review of a pull request with an exploit scenario per finding and hypotheses kept separate: `VERDICT: PASS` or `CHANGES`. |
 | `engineering` | `designer` | Design review of a UI pull request, checked in a real browser when possible and saying so when not: `VERDICT: PASS` or `CHANGES`. |
@@ -75,7 +77,7 @@ scripts/install.sh --claude   # Claude Code only
 scripts/install.sh --dry-run  # show what would change
 ```
 
-You get the skills, the hooks, the base rules, `agent-merge` and
+You get the skills, the hooks, the base rules, `agent-merge`, `agent-gate` and
 `agent-scratch`. Skills are symlinked, never copied, so `git pull` updates
 them. A sources file can add your own private skills and pinned skills from
 other repositories next to these ones, without forking or copying them. See
