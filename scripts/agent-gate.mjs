@@ -356,6 +356,8 @@ export function parseLockfilePackages(filename, content) {
   if (base === 'uv.lock' || base === 'Cargo.lock') {
     // Why: JavaScript patterns see a line break here where TOML sees none.
     if (/\p{Zl}|\p{Zp}|\r(?!\n)/u.test(content)) return null;
+    // Why: only one-line strings without escapes are read exactly here; a file with any other kind is not judged.
+    if (content.includes('"""')) return null;
     // Why: a quote in a comment would pair with the quote of a real string and hide it from the patterns below.
     const text = content.replace(/"[^"\\\n]*"|#[^\n]*/g, (token) => (token[0] === '#' ? '' : token));
     // Why: so would another way to quote or escape a string, and a quoted key hides the key.

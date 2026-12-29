@@ -534,6 +534,10 @@ test('look-alike downloads and other ways to write a string do not pass', () => 
   }
   assert.equal(parseLockfilePackages('uv.lock', evil.replace('version', `#${String.fromCharCode(0x2028)}version`)), null);
   assert.equal(parseLockfilePackages('uv.lock', evil.replace('name =', '"name" =')), null);
+  for (const [open, close] of [['""" "', '""" #'], ["''' \"", "''' #"], ['"\\" ', '" #'], ["'\"' ", '#']]) {
+    const lines = `x = ${open}\n${close} "${host}/good-1.0.1.tar.gz?\n`;
+    for (const hiding of [lines, lines.replace('\n', ' ')]) assert.equal(parseLockfilePackages('uv.lock', evil.replace('wheels', () => `${hiding}wheels`)), null, hiding);
+  }
   assert.ok(parseLockfilePackages('uv.lock', `a = "x" # uv's own note\n${uv(`${host}/good-1.0.1.tar.gz`)}`));
   assert.ok(parseLockfilePackages('uv.lock', `${uv(`${host}/good-1.0.1.tar.gz`)}dependencies = [{ name = "a", marker = "os_name == 'nt'" }]\n`));
   const npm = (path, extra = {}) => parseLockfilePackages('package-lock.json', JSON.stringify({ ...extra, packages: { 'node_modules/good': { version: '1.0.1', resolved: `https://registry.npmjs.org${path}` } } }));
