@@ -5,13 +5,44 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
-## [7.2.0] - 2026-12-29
+## [7.5.0] - 2026-12-29
 
 ### Changed
 
 - `devops`: verify exact target commit/version deploy approvals and later owner
   withdrawals with `agent-gate deploy` when installed, with a fail-closed
   fallback via `gh api` when absent.
+
+## [7.4.0] - 2026-12-29
+
+### Changed
+
+- `approver`: delegate deterministic PR gate facts (owner pre-approval and
+  head approval checks, base-branch escalation path hits and merge-allowlist
+  presence, audit-baseline and lockfile/advisory standing exceptions, workflow
+  rerun attempts) to `agent-gate pr` when installed, with a concise fail-closed
+  fallback when absent, and read `.agents/principles.md` and `.agents/goals.md`
+  when present.
+
+## [7.3.0] - 2026-12-29
+
+### Added
+
+- `empirical-research`: evaluate proposed features, refactors, or ideas against
+  project principles, measurable goals, primary sources, and a bounded
+  empirical check, returning `VERDICT: KILL`, `RESHAPE`, or `BUILD`.
+
+## [7.2.0] - 2026-12-29
+
+### Added
+
+- `agent-gate`: read-only deterministic fact collector (`agent-gate pr` and
+  `agent-gate deploy`) linked to `~/.local/bin/agent-gate` by the installer.
+  Reports base/head SHAs, complete file list with old rename paths, base-branch
+  `.agents/merge-allowlist` presence, escalation path hits next to every item of
+  the policy, `Owner:` comments and pre-approvals, `.agents/audit-baseline.json`
+  monotonic-decrease checks, lockfile version, source and advisory facts, and
+  workflow rerun attempts (`attempt > 1`). It decides nothing.
 
 ## [7.1.0] - 2026-12-29
 

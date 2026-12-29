@@ -37,7 +37,7 @@ Options:
   --dry-run              Print what would change without changing anything.
   -h, --help             Show this help.
 
-Links ~/.local/bin/agent-scratch and ~/.local/bin/agent-merge for every target.`;
+Links ~/.local/bin/agent-scratch, ~/.local/bin/agent-merge, and ~/.local/bin/agent-gate for every target.`;
 
 export function parseArgs(argv) {
   const options = { claude: false, codex: false, agents: false, antigravity: false, explicitCodex: false, sources: null, overlay: null, pruneRoots: [], dryRun: false, claudeRulesFile: 'CLAUDE.md' };
@@ -319,6 +319,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
 
   installer.link(join(repository, 'scripts/agent-scratch.sh'), join(home, '.local/bin/agent-scratch'));
   installer.link(join(repository, 'scripts/agent-merge.sh'), join(home, '.local/bin/agent-merge'));
+  installer.link(join(repository, 'scripts/agent-gate.mjs'), join(home, '.local/bin/agent-gate'));
 
   if (options.claude) {
     const claude = join(home, '.claude');
