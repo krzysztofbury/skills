@@ -51,7 +51,7 @@ its first line only:
 | `STATUS: READY` | start `reviewer`, or `approver` when the reviews carry over (section 2), then move to Review |
 | `STATUS: BLOCKED` | move to Blocked; when its only blocker is whole `Blocked by #N` lines and it has no 🙋 line, keep it in Building instead (see below) |
 | `VERDICT: PASS` | start the next review the diff needs that has not started yet, or `approver` once every review the diff needs has passed on this head or carries over |
-| `VERDICT: CHANGES` | restart `developer` on the same branch (step down from `heavy` to `standard`, or `light` for trivial fixes, when the requested changes are localized), then back to Building |
+| `VERDICT: CHANGES` | restart `developer` on the same branch (step down from `heavy` to `standard`, or `light` for trivial fixes, when the requested changes are localized), then back to Building; from the second one on a pull request, section 2 says when to ask the owner first |
 | `APPROVE` | check the PR is merged; move to Done, or, when the PR only says `Refs #N`, hand over the owner checks (end of section 2) |
 | `ESCALATE` | move to Blocked |
 | `UPDATE` | start `developer` (light) to bring the branch up to date with `main`, or to fix the check that `main` broke, then back to Building |
@@ -69,7 +69,7 @@ issue:
 
 ```text
 CoS: Ready -> Building. Started developer, standard (Opus medium): normal feature, no migration.
-CoS: Review -> Blocked. Second VERDICT: CHANGES on #57; reviewer and developer disagree on the cache key.
+CoS: Review -> Blocked. Third VERDICT: CHANGES on #57; reviewer and developer disagree on the cache key.
 ```
 
 Comment only when something changed: a move, a run started, a new role
@@ -239,11 +239,32 @@ templates, styles, theme tokens, user-facing copy or static assets. All three
 use the same `VERDICT:` first line.
 
 A failed run is retried once, one tier up: `light` to `standard`,
-`standard` to `heavy`. A card whose developer has received
-`VERDICT: CHANGES` twice goes to Blocked with a 🙋 line instead of a third
-round. Count the CHANGES verdicts of every review role on the pull request
-together (reviewer, security-auditor, designer), and keep counting when you
-coordinate in an attended session yourself.
+`standard` to `heavy`.
+
+Fix rounds on a pull request are limited. Count the CHANGES verdicts of every
+review role together (reviewer, security-auditor, designer), two on the same
+head as two, and keep counting when you coordinate in an attended session
+yourself:
+
+- **First:** restart `developer`.
+- **Second:** read the findings in full. When every fix is small, restart
+  `developer` for this third round without asking, and say in your `CoS:` note
+  why it is small. A fix that is large, risky or changes what was agreed, or one
+  you cannot judge, moves the card to Blocked with a 🙋 line that says what the
+  round would fix and which roles it would run.
+- **Third or later:** move the card to Blocked with a 🙋 line instead of a fourth
+  round.
+
+An `Owner:` answer that allows the round, newer than the last CHANGES verdict,
+settles it: move the card to Ready and restart `developer` on the same branch,
+without asking again when the start has to wait for a slot. The next CHANGES
+verdict asks again.
+
+While the runner is paused or at its usage limit, an attended session asks the
+owner before a third round; an unattended pass leaves the card where it is. A
+third round started without asking covers only the fix and its reviews, never a
+merge or a release. When you ask the owner about the merge, say what that round
+fixed.
 
 Apart from a review held for an overlap, which stays in Review (above), a card
 that waits only for another issue or pull request to merge is not
