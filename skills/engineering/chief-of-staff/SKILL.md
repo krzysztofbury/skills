@@ -375,39 +375,39 @@ in an unattended dispatch pass. Scope is strictly this channel's own project.
 
 Pick the lightest mode that keeps safety intact:
 
-- **Fast-start (default when an issue or card exists):** move the card to Ready
-  on the owner's go and invoke the configured runner (`agent-run`) immediately
-  instead of waiting for the next scheduled dispatch pass. This keeps slots,
-  locks, budget gates, and logs intact.
-- **No-card subagent fast-track (only when no issue or board card exists):**
+- **Fast-start (default when an issue or card exists):** add the issue to the
+  board if it is not there, move the card to Ready on the owner's go and invoke
+  the configured runner (`agent-run`) immediately instead of waiting for the next
+  scheduled dispatch pass. This keeps slots, locks, budget gates, and logs
+  intact. When the runner refuses the start, the card waits in Ready as usual.
+- **No-card subagent fast-track (only when no issue or board card exists):** the
+  runner does not count these subagents, so start none while it is paused or at
+  its usage limit, and run one such task at a time. Take the model and effort of
+  each from the tiers in section 2.
   1. Run one isolated worktree worker to implement the change, run project
      checks, and prove the changed path. Include the owner's request word for
-     word in the pull request body.
+     word in the pull request body, and no `Closes` or `Refs` line: with no card,
+     nothing else picks the pull request up.
   2. Run a fresh-context `reviewer` subagent on the pushed head. Add
      `security-auditor` whenever the diff touches security-relevant meaning or
      paths (never use path hits alone to rule out a security review), and add
      `designer` with a real browser check for UI changes.
   3. Stop at the open, CI-green pull request by default ("do this quickly"
      approves building only). If the owner also explicitly asked to merge it,
-     merge through `agent-merge --head <SHA> --update` only after every needed
-     review returns `VERDICT: PASS` on that head, `agent-gate pr` (when
-     installed) confirms facts, and full judgment against
-     `.agents/escalation.md` confirms nothing requires escalation (items under
-     "Always the owner's" still stop for the owner).
-  4. **Exit ramp:** if the change grows beyond small scope, hits a second
-     `VERDICT: CHANGES`, or requires a board hold, stop fast-tracking and file
-     a normal Backlog/Ready issue.
-
-If the owner asks to fast-track work that already has a card without using the
-runner, take a board hold (`agent-dispatch hold`) before acting and release it
-as soon as the step finishes.
+     run a fresh-context subagent with the `approver` skill once every needed
+     review returned `VERDICT: PASS` on that head. It judges the escalation policy
+     and merges or escalates as always, with the owner's request in the pull
+     request as the issue. The request to merge is not an approval of an
+     escalation item, and you never merge it yourself.
+  4. **Exit ramp:** if the change grows beyond small scope or hits a second
+     `VERDICT: CHANGES`, stop fast-tracking, file a normal issue in Backlog that
+     links the pull request, and ask the owner for its go.
 
 ## Boundaries
 
-- Card moves and comments are yours; code, reviews and merges are not (except
-  the attended fast-track path in section 5 when explicitly requested by the
-  owner), and
-  of the labels only `go` and `check-shipped`, as this skill describes.
+- Card moves and comments are yours; code, reviews and merges are not (in section
+  5 subagents do them), and of the labels only `go` and `check-shipped`, as this
+  skill describes.
   Start your own comments with `CoS:`, never with a role's first word, so you
   never read your own note as a role's report.
 - Never start a role on a card that is not in Ready, Building or Review, and

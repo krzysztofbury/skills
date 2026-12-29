@@ -12,7 +12,8 @@ section for that version becomes the GitHub release notes. See
 - `chief-of-staff`: attended-only Fast-track section (section 5) supporting
   immediate `agent-run` fast-start on existing cards and a no-card worktree +
   cold-reviewer fast-track path that stops at a green PR by default and exits
-  to a normal issue on scope growth or a second `VERDICT: CHANGES`.
+  to a normal issue on scope growth or a second `VERDICT: CHANGES`. When the owner
+  asked for the merge too, a fresh `approver` decides it.
 
 ## [7.1.0] - 2026-12-29
 
