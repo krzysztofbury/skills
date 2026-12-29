@@ -354,13 +354,16 @@ export function parseLockfilePackages(filename, content) {
     pkg.artifactsMatch &&= artifactsMatch;
   };
   if (base === 'uv.lock' || base === 'Cargo.lock') {
+    // Why: JavaScript patterns see a line break here where TOML sees none.
+    if (/\p{Zl}|\p{Zp}|\r(?!\n)/u.test(content)) return null;
+    // Why: a quote in a comment would pair with the quote of a real string and hide it from the patterns below.
+    const text = content.replace(/"[^"\\\n]*"|#[^\n]*/g, (token) => (token[0] === '#' ? '' : token));
+    // Why: so would another way to quote or escape a string, and a quoted key hides the key.
+    if (/["'\\]|\$\s*[=.]/.test(text.replace(/"[^"\\\n]*"/g, () => '$'))) return null;
     // Why: a table header in a form this parser does not split at would hide its package inside the one before it.
-    const headers = content.split(/\r?\n/).filter((line) => /^\s*\[/.test(line));
-    // Why: another way to quote or escape a string would hide it from the patterns below.
-    const outsideStrings = content.replace(/"[^"\\\n]*"/g, '').replace(/#.*$/gm, '');
-    if (/["'\\]/.test(outsideStrings)) return null;
+    const headers = text.split(/\r?\n/).filter((line) => /^\s*\[/.test(line));
     if (headers.some((line) => !/^(\[\[package\]\]|\[(package|manifest|metadata|options)(\.[\w.-]+)?\]|\[\[(package|manifest)\.[\w.-]+\]\])$/.test(line))) return null;
-    const blocks = content.split(/^\[\[package\]\]$/m).slice(1);
+    const blocks = text.split(/^\[\[package\]\]$/m).slice(1);
     for (const block of blocks) {
       const name = /^name\s*=\s*"([^"]+)"/m.exec(block)?.[1];
       const version = /^version\s*=\s*"([^"]+)"/m.exec(block)?.[1];

@@ -526,6 +526,14 @@ test('look-alike downloads and other ways to write a string do not pass', () => 
   assert.equal(matches(uv(`${host}/good-1.0.1.tar.gz`).replace('url =', 'path =')), false);
   assert.equal(parseLockfilePackages('uv.lock', uv('https://evil.example/good-1.0.1-py3-none-any.whl', "'")), null);
   assert.equal(parseLockfilePackages('uv.lock', uv('https:\\x2f/evil.example/good-1.0.1-py3-none-any.whl')), null);
+  const evil = uv('https://evil.example/good-9.9.9-py3-none-any.whl');
+  for (const comment of [`# "${host}/good-1.0.1.tar.gz?`, '# "', "# it's", '#"#"']) {
+    const hidden = parseLockfilePackages('uv.lock', evil.replace('wheels', () => `${comment}\nwheels`)).get('good');
+    assert.equal(hidden.artifactsMatch, false, comment);
+    assert.match([...hidden.sources][0], /evil\.example/, comment);
+  }
+  assert.equal(parseLockfilePackages('uv.lock', evil.replace('version', `#${String.fromCharCode(0x2028)}version`)), null);
+  assert.equal(parseLockfilePackages('uv.lock', evil.replace('name =', '"name" =')), null);
   assert.ok(parseLockfilePackages('uv.lock', `a = "x" # uv's own note\n${uv(`${host}/good-1.0.1.tar.gz`)}`));
   assert.ok(parseLockfilePackages('uv.lock', `${uv(`${host}/good-1.0.1.tar.gz`)}dependencies = [{ name = "a", marker = "os_name == 'nt'" }]\n`));
   const npm = (path, extra = {}) => parseLockfilePackages('package-lock.json', JSON.stringify({ ...extra, packages: { 'node_modules/good': { version: '1.0.1', resolved: `https://registry.npmjs.org${path}` } } }));
