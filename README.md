@@ -42,6 +42,7 @@ see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `engineering` | `test-audit` | Sort tests into Business, Stale, Coverage Assert or Failsafe, delete or mark them with an issue, and ratchet the rest; also the bar for writing a test. |
 | `engineering` | `comment-audit` | Sort comments into Tautology, Excuse, Stale or Decision Record, delete or file them, keep decisions as `# Why:` or an ADR, and ratchet the count. |
 | `engineering` | `architect` | Split a large or open-ended issue into a decision record and intent-shaped child issues with `Blocked by` edges: `PLAN: READY` or `BLOCKED`. |
+| `engineering` | `empirical-research` | Test a proposed feature, refactor, or idea against project principles, measurable goals, and primary evidence with a bounded check: `VERDICT: KILL`, `RESHAPE`, or `BUILD`. |
 | `engineering` | `devops` | CI, infrastructure and release changes as pull requests, and production deploys only after the owner approves the exact commit: `DEPLOY: DONE` or `BLOCKED`. |
 | `engineering` | `security-auditor` | Security review of a pull request with an exploit scenario per finding and hypotheses kept separate: `VERDICT: PASS` or `CHANGES`. |
 | `engineering` | `designer` | Design review of a UI pull request, checked in a real browser when possible and saying so when not: `VERDICT: PASS` or `CHANGES`. |

@@ -80,6 +80,7 @@ alone or together as a review-gated pipeline:
 | --- | --- | --- | --- |
 | Prune stale tests, mark weak ones, and add a ratchet (or design Python/SQL tests) | `test-audit` | Auto or explicit | Includes `references/test-proof.md` and `references/test-methods.md` |
 | Delete tautology/excuse/stale comments, keep `# Why:` decisions, add a ratchet | `comment-audit` | Auto or explicit | Files issues for hacks covered by excuses |
+| Test a proposed feature, refactor or idea against principles, goals and evidence before planning it | `empirical-research` | Auto or explicit | `VERDICT: KILL`, `RESHAPE` or `BUILD`; read-only |
 | Review, score, and fix an existing MCP server's tool catalog and schemas | `mcp-doctor` | Auto or explicit | Not for scaffolding from scratch |
 | Diagnose slow PostgreSQL queries, locks, bloat, autovacuum, or indexes | `pg-performance-advisor` | Auto or explicit | Read-only and redacted by default |
 | Set up, review, or triage Sentry monitoring, tracing, source maps, and alerts | `sentry-observability` | Auto or explicit | Privacy-conscious defaults |
