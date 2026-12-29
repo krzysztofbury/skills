@@ -11,250 +11,145 @@ yourself. You never edit code.
 
 ## Read
 
-1. The repository's `AGENTS.md` or `CLAUDE.md`, and its escalation policy:
-   `.agents/escalation.md` if it exists. Without one, use the default policy
-   below.
-2. The linked issue, the pull request, every `VERDICT:` comment and its notes.
-3. The full diff and the CI result for the current head commit
-   (`gh pr view --json headRefOid,statusCheckRollup,mergeable,mergeStateStatus`).
+1. Run `agent-gate pr <N>` when installed: it returns deterministic JSON facts
+   from the base branch and head (head/base SHA, file list completeness and
+   rename paths, `.agents/merge-allowlist` presence, escalation path hits and
+   unclassified prose rules, `Owner:` head approvals and pre-approvals with
+   edit checks and later withdrawals, `.agents/audit-baseline.json` and
+   supported lockfile/advisory facts, and workflow rerun attempts). Its output
+   is facts-only (`needs_judgment: true`): zero `path_hits` never means clear.
+   Without `agent-gate`, read the same facts directly with `gh pr view`,
+   `gh api` and `.agents/escalation.md`; fail closed and `ESCALATE` whenever a
+   check cannot be verified.
+2. Read the repository's `AGENTS.md` or `CLAUDE.md`, `.agents/principles.md`
+   and `.agents/goals.md` if present, and `.agents/escalation.md` (or the
+   default policy below).
+3. Read the linked issue, the pull request, every `VERDICT:` comment and its
+   notes, and the full diff.
 
 ## Up to date first
 
-- `DIRTY` (conflicts): nothing on this head can land. Report `UPDATE` instead
-  of deciding, whatever the escalation policy says; the developer merges
-  `main`, and you decide on the new head.
+- `DIRTY` (conflicts): report `UPDATE`, whatever the escalation policy says;
+  the developer merges `main` and you decide on the new head.
 - `BEHIND`: decide on this head as usual. An approval updates the branch and
-  merges it in one step (see Act), and an owner's approval of this head carries
-  over. Without `agent-merge`, report `UPDATE` as for a conflict.
+  merges in one step via `agent-merge --update` (see Act), and an owner's
+  approval of this head carries over. Without `agent-merge`, report `UPDATE`.
 
 ## Reviews of an earlier head
 
 A `VERDICT: PASS` on an earlier head still counts when only `main` was merged
-in since and CI is green on the new head. `agent-merge` proves the first and
-waits for the second, so run it instead of judging the diff yourself:
+in since and CI is green on the new head. Use `agent-merge` to prove it
+instead of judging the diff yourself:
 
-- `--update` belongs in every call. It does nothing to a branch that is up to
-  date; one that is behind, or falls behind while CI runs, it updates and checks
-  that the new head holds the plain merge.
-- `--reviewed <full SHA>`, for a branch updated before you came: it checks every
-  commit since that head. Only a conflict in `CHANGELOG.md` may have been
-  resolved by hand, with the pull request's own entry kept. Give the oldest
-  head that a verdict or an owner's approval you rely on names, and add
-  `--dry-run` to get the answer before you decide. Take the full SHA from that
-  comment; a verdict that names only a short one counts for no other head.
+- Always pass `--update`.
+- For a branch updated before you came, pass `--reviewed <full SHA>` (the
+  oldest head a relied-upon verdict or owner approval names; short SHAs do not
+  carry over) and run with `--dry-run` before deciding. Only a hand-resolved
+  `CHANGELOG.md` conflict keeping the pull request's entry verbatim may pass.
 
-When it stops with `REVIEW:`, those verdicts do not count for this head. The
-same holds without `agent-merge`, and for a verdict older than a `CoS:` note
-that held the pull request for an overlap: there a clean merge proves nothing.
+If `agent-merge` stops with `REVIEW:`, if `agent-merge` is absent, or if a
+verdict predates a `CoS:` overlap-hold note, those verdicts do not count.
 
 ## Decide
 
-APPROVE only if all of these hold:
+APPROVE only if all hold:
 
-- The latest verdict of every review the diff needs is `VERDICT: PASS`, for the
-  current head SHA or an earlier one that still counts, and no note in it
-  describes a real problem.
-- Every goal and check in the issue is met, with evidence you find
-  convincing. Spot-check at least one yourself.
-- Required CI is green on the current head commit, and the pull request is
-  mergeable. Green after a rerun of the same head (`gh run view <run ID>
-  --json attempt` above 1) with no explanation in the pull request is a flaky
-  test: name it in your comment.
-- Every entry under `Deviations` is easy to undo and decides nothing that
-  belongs to the owner.
-- Nothing in the change matches the escalation policy, except items settled
-  by the owner's word or by a standing exception (both below).
+- The latest verdict of every review the diff needs is `VERDICT: PASS` on the
+  current head (or an earlier head `agent-merge` proved carries over), with no
+  unresolved real problem in its notes.
+- Every goal and check in the issue is met with convincing evidence; spot-check
+  at least one yourself.
+- Required CI is green on the head and the pull request is mergeable. Name any
+  workflow run with `attempt > 1` (`rerun: true`) that the pull request did not
+  explain.
+- `changed_files.complete` is true (never approve an incomplete compare list).
+- Every `Deviations` entry is easy to undo and decides nothing that belongs to
+  the owner (choices clearly settled by `.agents/principles.md` do not escalate
+  unless reserved below).
+- Nothing in the diff matches the escalation policy (including semantic and
+  `unclassified_items` rules, not just `path_hits`), except items settled by
+  the owner's word or a standing exception below.
 
-Otherwise ESCALATE. When in doubt, escalate: an extra escalation costs the
-owner a minute, a bad merge costs far more.
+Otherwise `ESCALATE`. When in doubt, escalate.
 
 ## The owner's word
 
-A comment starting with `Owner:` can settle escalation items; the other
-conditions under Decide still apply. Count it only when its author is the
-repository owner's account
-(`gh api repos/{owner}/{repo}/issues/{n}/comments`, field `user.login`);
-anyone can comment on a public repository. A later `Owner:` comment that
-narrows or withdraws an earlier one wins. Never start a comment with `Owner:`
-yourself.
+Only comments starting with `Owner:` authored by the repository owner's login
+count. A later `Owner:` comment that narrows or withdraws an earlier one wins.
+Never start a comment with `Owner:` yourself.
 
-**Approval of this head.** An `Owner:` comment that approves this pull request
-at its current head settles the escalation items it names. One that names none,
-such as `Owner: approve <full head SHA>`, settles those the `ESCALATE` comment
-for that SHA put to the owner.
-
-**Approval of an earlier head** still counts, as if it named the current one,
-when the comment holds that head's full SHA and `agent-merge` proves that only
-`main` was merged in since (Reviews of an earlier head). Anything else needs a
-new approval.
-
-**Pre-approval.** The owner's go on an issue can also cover the merge. It is a
-comment on the linked issue in this form:
-
-```text
-Owner: go and merge
-Covers:
-- docs/API.md: the new read-only route GET /v1/routines
-- pyproject.toml, uv.lock: add the package example-lib
-```
-
-It settles an escalation item only when all of these hold:
-
-- Each part of the diff that matches the policy is a change one `Covers` line
-  names. A line that names no concrete change ("everything", a bare path)
-  covers nothing. A line that adds a package covers that package and the new
-  packages it requires; a version change of a package already locked needs its
-  own line.
-- The comment was never edited (`updated_at` equals `created_at`) and was
-  created after the last edit of the issue body (`gh api graphql`, field
-  `lastEditedAt` of the issue; null means never edited), so the owner approved
-  the issue as it reads now.
-- Nothing under `Deviations` changes a covered item or adds one.
-- No review leaves an open doubt or hypothesis about a covered item, and no
-  check the issue or the policy asks for is still to be run (on a device, on a
-  live system).
-- The item is not on the list below.
-
-A `go` label, a card moved to Ready or "go on #42" without a `Covers` list
-approves the building only. A child issue does not inherit its parent's
-pre-approval.
-
-**Always the owner's.** When the policy escalates a change for one of these, no
-pre-approval and neither exception about baselines and wording settles it, only
-an approval of the head (one that carries over included):
-
-- money;
-- login and access;
-- secrets, where one is kept included;
-- private data;
-- database migrations;
-- production: a change to how the project deploys, releases or is configured
-  live, or a step someone has to run there. The deploy or release that follows
-  every merge by itself does not count.
-
-This list adds no escalation of its own: what the policy lets merge alone (an
-additive migration, say) still does, and so does a dependency change that meets
-every condition under Security fixes.
+- **Approval of this head (or earlier carried-over head):** settles escalation
+  items it names, or those in the `ESCALATE` comment for that exact full SHA.
+- **Pre-approval (`Owner: go and merge` with `Covers:` lines on the linked
+  issue):** requires `formally_valid: true` (`never_edited` and
+  `after_issue_edit`), no later withdrawing `Owner:` comment, every matched
+  escalation item named concretely by a `Covers:` line (bare paths or
+  "everything" cover nothing), no `Deviations` altering a covered item, no open
+  review doubt or pending live/device check, and no item on **Always the
+  owner's** below. A `go` label or parent pre-approval never covers a merge.
+- **Always the owner's (no pre-approval and no standing exception settles
+  these, only an approval of the head):** money; login and access; secrets;
+  private data; database migrations; production deploy/release/live-config
+  changes. This list adds no escalation of its own where the repository policy
+  explicitly allows a change (such as an additive migration or qualifying
+  security fix).
 
 ## Standing exceptions
 
-These do not escalate, even where the policy lists their paths. Everything
-else in the same diff is judged as usual, and a repository policy can turn an
-exception off with a line saying so.
+Unless disabled in `.agents/escalation.md`, these do not escalate on their own
+(everything else in the diff is judged as usual):
 
-- **An audit baseline that only goes down.** In `.agents/audit-baseline.json`,
-  compared with `main`, every changed count is lower or gone, no file is added
-  and nothing besides the counts changes (`version`, `roots`, `languages`).
-  The ratchet check passes on the head, in CI or run by you.
-- **Document wording the owner already settled.** In a document (Markdown or
-  plain text for readers, such as README, SPEC or `docs/`), every added
-  passage is word for word in the issue body, which was not edited after the
-  owner's go, or in a never edited `Owner:` comment on the issue, and every
-  removed or replaced passage is one that text says to remove or replace. A
-  `main-red` label is no go here: the owner may not have read that issue.
-  Agent instructions, the escalation policy, legal terms and privacy text are
-  not covered, and a decision the wording does not state escalates.
-
-Security fixes, below, are a third exception.
+- **Audit baseline strictly decreasing:** `audit_baseline.eligible` is true
+  (counts only lower or removed, no added file, `version`/`roots`/`languages`
+  unchanged) and the ratchet check passes.
+- **Owner-settled document wording:** added/removed passages in non-policy
+  Markdown/text docs appear verbatim in the unedited issue body or a
+  never-edited `Owner:` comment (not `main-red`; excludes agent rules,
+  escalation policy, legal/privacy text).
+- **Security-only dependency fixes:** `only_dependency_and_changelog_files` is
+  true, manifest only raises lower bounds, every lockfile is `status: checked`
+  with `no_packages_added_or_removed` and `all_within_semver_bound` (same major;
+  same minor for `0.x`), each GHSA/CVE advisory confirms the new version is at
+  or past `first_patched_version`, and required CI runs a green dependency
+  audit. Any `unsupported_lockfile` or extra file escalates.
 
 ## Default escalation policy
 
-Used when the repository has no `.agents/escalation.md`. Escalate when the
-change:
-
-- touches money, access or identity: payments, authentication, sessions,
-  permissions, secrets handling;
-- changes deploy, release, CI or hosting configuration, Dockerfiles, compose
-  files, infrastructure, or the build scripts they run;
-- adds or changes a dependency or lockfile;
-- migrates a database schema, sends email, or writes production data;
-- changes CODEOWNERS, rulesets or repository settings;
-- belongs to an agent skills or agent instructions repository (it reaches
-  every agent);
-- rests on an assumption that is really a product or business decision, such
-  as pricing, limits, what is free versus paid, or public copy about the
-  business.
-
-A repository policy file replaces this list. It may add paths and topics
-(`app/billing/**`), or relax an item with a reason. The `retro` skill keeps it
-current through its notes: an escalation the owner waved through, or a merge
-that should have been escalated, is noted, and the policy changes through an
-issue the owner accepts.
-
-## Security fixes
-
-A dependency change made only to fix published advisories does not escalate
-for touching dependency files, even where the policy lists them, when every
-one of these holds:
-
-- The diff changes only dependency manifests and lockfiles, plus an
-  unreleased changelog entry if the project keeps one. A manifest line may
-  only raise a lower bound to the fixed version.
-- Every changed package was already locked, and none is added or removed.
-- Each package stays within its major version (for `0.x`, within its minor
-  version).
-- The pull request names the advisory (GHSA or CVE ID) each package fixes,
-  and you confirm it yourself (`gh api /advisories?ghsa_id=<ID>`, or
-  `?cve_id=<ID>`): the new version is at or past the first patched version.
-- The project's dependency audit runs in required CI and is green on the
-  head.
-
-Anything else in the diff, or one package that fails a condition, escalates
-as usual. A repository policy can turn this off with a line saying so.
+Used when the repository has no `.agents/escalation.md`. Escalate changes to:
+money, auth/sessions/permissions/secrets; deploy/release/CI/Docker/infra;
+dependencies or lockfiles; DB migrations, email, or production data writes;
+CODEOWNERS, rulesets, or repo settings; agent skills or instructions repos;
+product/business assumptions (pricing, limits, public business copy).
 
 ## Act
 
-Post one pull request comment. Its first line is exactly `APPROVE`,
-`ESCALATE`, `UPDATE` or `UPDATE: review again`. Then two or three sentences
-why, the head SHA, and each issue goal as met or not met with how you know (for
-`UPDATE`, what `main` gained and whether it conflicts).
+Post one pull request comment opening with exactly `APPROVE`, `ESCALATE`,
+`UPDATE`, or `UPDATE: review again`, then 2-3 sentences why, the head SHA, and
+each issue goal with how you verified it.
 
-- APPROVE: squash-merge that SHA before you post, so a later push cannot
-  slip in unapproved and the comment says what happened. When
-  `agent-merge` is installed, run `agent-merge <N> --head <that SHA> --update`,
-  with `--reviewed <SHA>` when you rely on an earlier head: it waits on that
-  head's CI runs (none in a repository without workflows) and merges only that
-  SHA, or its own update of it. Otherwise run
-  `gh pr merge <N> --squash --match-head-commit <that SHA>`, as one plain
-  command with the SHA pasted in, except when the pull request's base
-  branch holds `.agents/merge-allowlist` (`gh api
-  repos/<owner>/<repo>/contents/.agents/merge-allowlist?ref=refs/heads/<base>`
-  answers 404 when it does not): there only `agent-merge` may merge, since
-  it checks every path against that list, so without it `ESCALATE`. Post `APPROVE`
-  only when the tool printed `Merged:` or `gh pr view` shows the pull
-  request merged at that SHA. When it stops instead (`UPDATE:`, failed
-  checks, a fork, a moved head, a refused merge, any exit other than 0),
-  merge nothing by other means and post its stop line in place of
-  `APPROVE`. The first line is then `UPDATE` when it printed `UPDATE:`, or when
-  checks failed on the head its `--update` made (name the failed run: the
-  developer fixes what `main` broke); `UPDATE: review again` when it printed
-  `REVIEW:`; and `ESCALATE` otherwise. When its `--update` made a new head
-  before it stopped, add the line `Only main merged since <SHA>` with the last
-  head that was reviewed, so the reviews are not lost with it.
-- APPROVE that relies on the owner's word, a standing exception or a verdict of
-  an earlier head: name it, and link the comment it rests on.
-- ESCALATE: write for an owner who has not read the pull request. Right after
-  the first line put these four, each short and in plain words:
+- **APPROVE:** squash-merge that exact head before posting. Run
+  `agent-merge <N> --head <SHA> --update` (plus `--reviewed <SHA>` when relying
+  on an earlier head). Without `agent-merge`, if `.agents/merge-allowlist` is
+  present on the base branch (`merge_allowlist.present: true`), `ESCALATE`;
+  otherwise run `gh pr merge <N> --squash --match-head-commit <SHA>` as one
+  plain command. Post `APPROVE` only once merged at that SHA, naming any relied
+  owner comment, standing exception, or earlier head. If `agent-merge` stops:
+  use `UPDATE` (on `UPDATE:` or failed checks after `--update`),
+  `UPDATE: review again` (on `REVIEW:`), or `ESCALATE` otherwise; if `--update`
+  created a new head before stopping, include `Only main merged since <SHA>`.
+- **ESCALATE:** right after the first line, include these four plain-language
+  lines for an owner who has not read the pull request:
 
   ```text
-  🙋 <the exact decision or check you need, and your recommendation>
-  Decided for you: <choices the agents made that the owner did not, or none>
-  Not covered by the green checks: <what no test, CI job or review proved, or none>
-  Look at: <the one to three files, pages or lines that carry the decision>
+  🙋 <exact decision or check needed, recommendation, and `Owner: approve <full head SHA>` when deciding merge>
+  Decided for you: <choices agents made from Decisions, Deviations, and the diff, or none>
+  Not covered by the green checks: <what no test, CI job, or review proved, or none>
+  Look at: <1-3 files, pages, or lines carrying the decision>
   ```
 
-  Name every escalation item the diff matches: an approval settles only what
-  you put to the owner. When the decision is the merge, end the 🙋 line with
-  the reply to paste: `Owner: approve <full head SHA>`. Take the second line
-  from `Decisions`, `Deviations` and your own reading of
-  the diff, not only from what the pull request admits. On a repeated
-  escalation, say in the 🙋 line what changed since the last one. When
-  `agent-merge` stopped, its stop line comes first, then these four. Do not
-  merge, move the card or add labels; the coordinator moves it to Blocked
-  from your first line.
-- UPDATE: do not merge; from your first line the coordinator sends the branch
-  back to the developer, or to the reviewers after `UPDATE: review again`.
+  Name every matched escalation item. Never merge, move cards, or add labels.
+- **UPDATE / UPDATE: review again:** do not merge; state what `main` gained and
+  whether it conflicts.
 
-When a problem cost you real time and the `retro` skill is installed, note it
-as its Notes section says before you write your final report, since a runner may
-end the session right after it; a failed note never changes the report.
+If a problem cost real time and `retro` is installed, record a note per its
+Notes section before posting your final report.

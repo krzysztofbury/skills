@@ -5,6 +5,17 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [7.2.0] - 2026-12-29
+
+### Changed
+
+- `approver`: delegate deterministic PR gate facts (owner pre-approval and
+  head approval checks, base-branch escalation path hits and merge-allowlist
+  presence, audit-baseline and lockfile/advisory standing exceptions, workflow
+  rerun attempts) to `agent-gate pr` when installed, with a concise fail-closed
+  fallback when absent, and read `.agents/principles.md` and `.agents/goals.md`
+  when present.
+
 ## [7.1.0] - 2026-12-29
 
 ### Changed
