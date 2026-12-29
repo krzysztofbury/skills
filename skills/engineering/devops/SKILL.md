@@ -54,6 +54,13 @@ before anything else, and stop with `DEPLOY: BLOCKED` if any part fails:
    (`git ls-remote`, `gh release view`), never from memory. A different SHA,
    a branch name such as "main" or "latest", or a newer commit is not
    approved.
+4. No later `Owner:` comment on the issue withdraws or narrows it.
+
+When `agent-gate` is installed, `agent-gate deploy <issue> --sha <full SHA or
+version>` lists every `Owner:` comment by the owner's account, in full and in
+order, and whether it mentions that target. A mention is no approval ("do not
+deploy v1.2.3" mentions it too): read the comments. When it fails or is not
+installed, make the same checks with `gh api` as above.
 
 Then, in this order:
 
