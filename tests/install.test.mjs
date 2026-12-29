@@ -41,6 +41,7 @@ test('default sources link every skill of this repository for every harness dire
   for (const directory of ['.claude/skills', '.agents/skills', '.gemini/config/skills']) {
     assert.equal(readlinkSync(join(home, directory, 'retro')), join(repository, 'skills/agent-ops/retro'));
   }
+  assert.equal(readlinkSync(join(home, '.local/bin/agent-gate')), join(repository, 'scripts/agent-gate.mjs'));
   assert.equal(run(home, '--claude', '--agents', '--antigravity').stdout.includes('Linked'), false, 'second run must be a no-op');
 });
 
