@@ -25,15 +25,16 @@ Requires Node.js 20 or newer and `git` for git sources.
 | `--codex` | as `--agents` | `$CODEX_HOME/hooks/auto-lint.mjs`, merged into `$CODEX_HOME/hooks.json` | as `--agents` |
 | `--antigravity` | `~/.gemini/config/skills/` | `~/.gemini/config/hooks/*.sh`, merged into `~/.gemini/config/hooks.json`; `~/.gemini/config/statusline-command.sh` | `~/.gemini/config/AGENTS.md` |
 
-Every target also links `~/.local/bin/agent-scratch` and
-`~/.local/bin/agent-merge`. A file or link already at either path that points
-elsewhere is reported as a conflict and kept; remove it and rerun to take the
-installer's link.
+Every target also links `~/.local/bin/agent-scratch`,
+`~/.local/bin/agent-merge`, and `~/.local/bin/agent-gate`. A file or link
+already at any of these paths that points elsewhere is reported as a conflict
+and kept; remove it and rerun to take the installer's link.
 
 A runner that lets an unattended agent merge through `agent-merge` sets
 `AGENT_MERGE_REPO=OWNER/NAME` in the agent's environment. `agent-merge` then
 merges only in that repository and exits 2 on a different `--repo`, so text
-the agent reads cannot point it at another repository.
+the agent reads cannot point it at another repository. `agent-gate` honors
+`AGENT_GATE_REPO=OWNER/NAME` the same way.
 
 ### Claude Code rules in AGENTS.md
 

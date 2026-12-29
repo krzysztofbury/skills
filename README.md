@@ -20,7 +20,8 @@ Gemini CLI, and Antigravity.
   `.agents/merge-allowlist` on the base branch when the repository has one,
   keeps the reviews of an earlier head only when nothing but the base branch was
   merged in since, and squash-merges the head it waited on
-  (`agent-merge --help`), and
+  (`agent-merge --help`), `agent-gate`, a read-only deterministic fact
+  collector for pull request and deploy approval checks (`agent-gate --help`), and
   model-free OpenCode checks for council isolation and skill discovery.
 
 ## Available Skills
@@ -76,7 +77,7 @@ scripts/install.sh --claude   # Claude Code only
 scripts/install.sh --dry-run  # show what would change
 ```
 
-You get the skills, the hooks, the base rules, `agent-merge` and
+You get the skills, the hooks, the base rules, `agent-merge`, `agent-gate` and
 `agent-scratch`. Skills are symlinked, never copied, so `git pull` updates
 them. A sources file can add your own private skills and pinned skills from
 other repositories next to these ones, without forking or copying them. See
