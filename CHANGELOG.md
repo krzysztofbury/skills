@@ -5,6 +5,14 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [7.2.0] - 2026-12-29
+
+### Added
+
+- `empirical-research`: evaluate proposed features, refactors, or ideas against
+  project principles, measurable goals, primary sources, and a bounded
+  empirical check, returning `VERDICT: KILL`, `RESHAPE`, or `BUILD`.
+
 ## [7.1.0] - 2026-12-29
 
 ### Changed
