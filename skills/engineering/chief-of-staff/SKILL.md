@@ -242,17 +242,23 @@ A failed run is retried once, one tier up: `light` to `standard`,
 `standard` to `heavy`.
 
 Fix rounds on a pull request are limited. Count the CHANGES verdicts of every
-review role together (reviewer, security-auditor, designer), and keep counting
-when you coordinate in an attended session yourself:
+review role together (reviewer, security-auditor, designer), two on the same
+head as two, and keep counting when you coordinate in an attended session
+yourself:
 
 - **First:** restart `developer`.
 - **Second:** read the findings in full. When every fix is small, restart
   `developer` for this third round without asking, and say in your `CoS:` note
   why it is small. A fix that is large, risky or changes what was agreed, or one
   you cannot judge, moves the card to Blocked with a 🙋 line that says what the
-  round would fix and cost.
+  round would fix and which roles it would run.
 - **Third or later:** move the card to Blocked with a 🙋 line instead of a fourth
   round.
+
+An `Owner:` answer that allows the round, newer than the last CHANGES verdict,
+settles it: move the card to Ready and restart `developer` on the same branch,
+without asking again when the start has to wait for a slot. The next CHANGES
+verdict asks again.
 
 While the runner is paused or at its usage limit, an attended session asks the
 owner before a third round; an unattended pass leaves the card where it is. A
