@@ -5,6 +5,18 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [7.2.0] - 2026-12-29
+
+### Added
+
+- `agent-gate`: read-only deterministic fact collector (`agent-gate pr` and
+  `agent-gate deploy`) linked to `~/.local/bin/agent-gate` by the installer.
+  Reports base/head SHAs, complete file list with old rename paths, base-branch
+  `.agents/merge-allowlist` presence, escalation path hits and unclassified
+  prose rules, `Owner:` pre-approval and head/deploy approval records,
+  `.agents/audit-baseline.json` monotonic-decrease checks, supported lockfile
+  semver/advisory facts, and workflow rerun attempts (`attempt > 1`).
+
 ## [7.1.0] - 2026-12-29
 
 ### Changed
