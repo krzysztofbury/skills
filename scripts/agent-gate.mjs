@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const SHA_RE = /^[0-9a-f]{40}$/;
 const REPO_RE = /^([A-Za-z0-9.-]+\/)?[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 // Why: a withdrawal typed as "owner:" must not go unseen; the exact form is checked where an approval is judged.
-const OWNER_RE = /^\s*owner\s*:/i;
+const OWNER_RE = /^[\s*_#`>~]*owner[\s*_`~]*:/i;
 const NUM_RE = /^[1-9][0-9]*$/;
 const VERSION_RE = /^[A-Za-z@/_-]*[0-9]+(\.[0-9A-Za-z_+-]+)+$/;
 const ISSUE_REF_RE = /^(?:Closes|Refs)\s+#([0-9]{1,7})[ \t\r]*$/gm;
@@ -111,6 +111,8 @@ function requireRepo(requested, slug) {
   }
 }
 
+const NOT_FOUND = /\bHTTP 404\b|Could not resolve to an Issue\b/;
+
 function createGh(env = process.env) {
   const runEnv = { ...env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1', NO_COLOR: '1' };
   return function gh(args, { allowNotFound = false } = {}) {
@@ -118,7 +120,7 @@ function createGh(env = process.env) {
     if (res.error) throw new GateError(`gh failed to run: ${res.error.message}`);
     if (res.status !== 0) {
       const errText = (res.stderr || res.stdout || '').trim();
-      if (allowNotFound && /\bHTTP 404\b/.test(errText)) return null;
+      if (allowNotFound && NOT_FOUND.test(errText)) return null;
       throw new GateError(`gh ${args.slice(0, 3).join(' ')} failed (exit ${res.status}): ${errText}`);
     }
     return res.stdout;
@@ -474,7 +476,7 @@ function inspectPr(opts, gh, env) {
 
   const pr = ghJson(gh, [
     'pr', 'view', opts.number, ...repoArgs,
-    '--json', 'number,url,state,headRefOid,baseRefName,headRefName,isCrossRepository,mergeable,mergeStateStatus,changedFiles,body,closingIssuesReferences',
+    '--json', 'number,url,state,headRefOid,baseRefName,headRefName,isCrossRepository,mergeable,mergeStateStatus,changedFiles,body,closingIssuesReferences,statusCheckRollup',
   ]);
   if (!pr?.url || !SHA_RE.test(pr.headRefOid || '')) {
     throw new GateError(`cannot read pull request #${opts.number}`);
@@ -538,6 +540,10 @@ function inspectPr(opts, gh, env) {
     linkedIssueNums.add(Number(match[1]));
   }
 
+  // Why: "Refs #12." or a list links nothing, yet an owner's word may stand there.
+  const otherReferences = [...new Set([...String(pr.body || '').matchAll(/(?<![\w&])(?:[\w.-]+\/[\w.-]+)?#[0-9]{1,7}\b|https?:\/\/[^\s)>\]]+\/(?:issues|pull)\/[0-9]+/g)].map((match) => match[0]))]
+    .filter((ref) => !(/^#/.test(ref) && (linkedIssueNums.has(Number(ref.slice(1))) || ref === `#${opts.number}`)));
+
   // PR comments by repo_owner starting with Owner:.
   const prCommentPages = ghJson(gh, ['api', ...apiArgs, '--paginate', '--slurp', `repos/${slug}/issues/${opts.number}/comments?per_page=100`]);
   const prComments = Array.isArray(prCommentPages) ? prCommentPages.flat() : [];
@@ -558,13 +564,14 @@ function inspectPr(opts, gh, env) {
 
   // Pre-approvals on linked issues via GraphQL (gets lastEditedAt + comment timestamps).
   const preApprovals = [];
+  const onLinkedIssues = [];
   const [ownerName, repoName] = slug.split('/');
   for (const issueNum of [...linkedIssueNums].sort((a, b) => a - b)) {
     const gql = ghJson(gh, [
       'api', ...apiArgs, 'graphql',
       '-f', 'query=query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){number url lastEditedAt comments(last:100){pageInfo{hasPreviousPage} nodes{id url author{login} createdAt updatedAt body}}}}}',
       '-f', `o=${ownerName}`, '-f', `r=${repoName}`, '-F', `n=${issueNum}`,
-    ]);
+    ], { allowNotFound: true });
     const issue = gql?.data?.repository?.issue;
     if (!issue) {
       issuesNotRead.push(`https://${host}/${slug}/issues/${issueNum}`);
@@ -573,6 +580,7 @@ function inspectPr(opts, gh, env) {
     if (issue.comments?.pageInfo?.hasPreviousPage) issuesNotRead.push(`${issue.url}: only the newest 100 comments were read`);
     const ownerIssueComments = (issue.comments?.nodes || [])
       .filter((c) => (c.author?.login || '').toLowerCase() === repoOwner.toLowerCase() && OWNER_RE.test(c.body || ''));
+    onLinkedIssues.push(...ownerIssueComments.map((c) => ({ issue: issueNum, url: c.url, created_at: c.createdAt, updated_at: c.updatedAt, body: String(c.body || '').trim() })));
     for (let idx = 0; idx < ownerIssueComments.length; idx++) {
       const c = ownerIssueComments[idx];
       const firstLine = String(c.body || '').trim().split(/\r?\n/)[0];
@@ -729,15 +737,18 @@ function inspectPr(opts, gh, env) {
     owner_comments: {
       repo_owner: repoOwner,
       on_pull_request: ownerHeadComments,
+      on_linked_issues: onLinkedIssues,
       pre_approvals: preApprovals,
       issues_not_read: issuesNotRead,
+      other_references: otherReferences,
     },
     standing_exceptions: {
       audit_baseline: auditBaseline,
       security_fix: securityFix,
     },
-    ci_runs_complete: ciRunsComplete,
-    ci_runs: ciRuns,
+    status_checks: (pr.statusCheckRollup || []).map((c) => ({ name: c.name || c.context || null, status: c.status || null, conclusion: c.conclusion || c.state || null })),
+    workflow_runs_complete: ciRunsComplete,
+    workflow_runs: ciRuns,
   };
 }
 
@@ -756,7 +767,8 @@ function inspectDeploy(opts, gh, env) {
 
   const commentPages = ghJson(gh, ['api', ...apiArgs, '--paginate', '--slurp', `repos/${slug}/issues/${opts.number}/comments?per_page=100`]);
   const comments = Array.isArray(commentPages) ? commentPages.flat() : [];
-  const targetEsc = opts.target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Why: a release is called both 1.2.3 and v1.2.3.
+  const targetEsc = opts.target.replace(/^v(?=[0-9])/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/^(?=[0-9]+\\\.)/, 'v?');
   const targetRe = new RegExp(`(?<![0-9A-Za-z._/@+-])${targetEsc}(?![0-9A-Za-z_/@+-]|\\.[0-9A-Za-z])`);
   const ownerComments = (Array.isArray(comments) ? comments : [])
     .filter((c) => (c.user?.login || '').toLowerCase() === repoOwner.toLowerCase() && OWNER_RE.test(c.body || ''))

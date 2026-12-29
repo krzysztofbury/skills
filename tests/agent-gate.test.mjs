@@ -39,7 +39,12 @@ if (args[0] === 'pr' && args[1] === 'view') {
 } else if (args[0] === 'api' && args.includes('graphql')) {
   const nArg = args.find((a) => a.startsWith('n='));
   const num = nArg ? nArg.slice(2) : '';
-  out({ data: { repository: { issue: (fixture.issues || {})[num] || null } } });
+  const issue = (fixture.issues || {})[num];
+  if (!issue) {
+    process.stderr.write('gh: Could not resolve to an Issue with the number of ' + num + '.\n');
+    process.exit(1);
+  }
+  out({ data: { repository: { issue } } });
 } else if (args[0] === 'api') {
   const endpoint = args.find((a) => /^(repos\/|advisories\?)/.test(a));
   if (endpoint.includes('/branches/')) {
@@ -162,8 +167,8 @@ test('pr gate reports base/head SHAs, parses stdout past stderr hints, never ret
   assert.equal(r.json.escalation_policy.path_hits.length, 1);
   assert.equal(r.json.escalation_policy.path_hits[0].path, 'src/auth/login.py');
   assert.ok(r.json.escalation_policy.unclassified_items.some((s) => s.includes('measured performance regression')));
-  assert.equal(r.json.ci_runs[0].attempt, 2);
-  assert.equal(r.json.ci_runs[0].rerun, true);
+  assert.equal(r.json.workflow_runs[0].attempt, 2);
+  assert.equal(r.json.workflow_runs[0].rerun, true);
 });
 
 test('AGENT_GATE_REPO rejects a mismatched --repo with exit 2 before calling gh', (t) => {
@@ -428,7 +433,7 @@ test('the gate stops when GitHub answers for another repository, and flags an in
   assert.equal(moved.status, 1);
   assert.match(moved.stderr, /answered for acme\/widget/);
   const r = runGate(t, ['pr', '42'], baseFixture({ runCount: 130 }));
-  assert.equal(r.json.ci_runs_complete, false);
+  assert.equal(r.json.workflow_runs_complete, false);
 });
 
 test('deploy takes only an exact target and does not mistake a longer version for it', (t) => {
@@ -527,4 +532,42 @@ test('look-alike downloads and other ways to write a string do not pass', () => 
   assert.equal(npm('/good/-/good-1.0.1.tgz').get('good').artifactsMatch, true);
   assert.equal(npm('/@evil/good/-/good-1.0.1.tgz').get('good').artifactsMatch, false);
   assert.equal(npm('/good/-/good-1.0.1.tgz', { dependencies: {} }), null);
+});
+
+test('every owner comment on a linked issue is shown, also a hold with no go before it', (t) => {
+  const fixture = baseFixture();
+  fixture.issues[10].comments.nodes = [{ url: 'u1', author: { login: 'acme' }, createdAt: '2026-12-28T09:40:00Z', updatedAt: '2026-12-28T09:40:00Z', body: '**Owner:** hold, do not merge this yet' }];
+  const r = runGate(t, ['pr', '42'], fixture);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.json.owner_comments.pre_approvals, []);
+  assert.deepEqual(r.json.owner_comments.on_linked_issues.map((c) => [c.issue, c.body]), [[10, '**Owner:** hold, do not merge this yet']]);
+});
+
+test('issues named in another form, or that GitHub cannot find, are reported and do not stop the gate', (t) => {
+  const fixture = baseFixture();
+  fixture.pr.body = 'Closes #10\nRefs #99\nRefs #12.\nSee #13 and acme/other#5, https://github.com/acme/widget/issues/14, not &#39;.\n';
+  const r = runGate(t, ['pr', '42'], fixture);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.json.owner_comments.issues_not_read, ['https://github.com/acme/widget/issues/99']);
+  assert.deepEqual(r.json.owner_comments.other_references, ['#12', '#13', 'acme/other#5', 'https://github.com/acme/widget/issues/14']);
+});
+
+test('checks of other services are listed next to the workflow runs', (t) => {
+  const fixture = baseFixture();
+  fixture.pr.statusCheckRollup = [{ name: 'CodeQL', status: 'COMPLETED', conclusion: 'FAILURE' }, { context: 'ci/other', state: 'PENDING' }];
+  const r = runGate(t, ['pr', '42'], fixture);
+  assert.deepEqual(r.json.status_checks, [{ name: 'CodeQL', status: 'COMPLETED', conclusion: 'FAILURE' }, { name: 'ci/other', status: null, conclusion: 'PENDING' }]);
+});
+
+test('deploy finds a version with and without its leading v', (t) => {
+  const fixture = {
+    issueView: { number: 77, url: 'https://github.com/acme/widget/issues/77', state: 'OPEN' },
+    commentPages: [['Owner: publish v1.2.3', 'Owner: publish 1.2.3', 'Owner: publish 11.2.3', 'Owner: publish v1.2.30'].map((body, id) => ({
+      id, user: { login: 'acme' }, created_at: '2026-12-28T10:00:00Z', updated_at: '2026-12-28T10:00:00Z', body,
+    }))],
+  };
+  for (const target of ['1.2.3', 'v1.2.3']) {
+    const r = runGate(t, ['deploy', '77', '--sha', target], fixture);
+    assert.deepEqual(r.json.owner_comments.map((c) => c.mentions_target), [true, true, false, false], target);
+  }
 });
