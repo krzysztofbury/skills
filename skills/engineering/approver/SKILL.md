@@ -71,6 +71,8 @@ APPROVE only if all hold:
 - Nothing in the diff matches the escalation policy (including semantic and
   `unclassified_items` rules, not just `path_hits`), except items settled by
   the owner's word or a standing exception below.
+- No `Owner:` comment on the pull request or a linked issue holds the merge
+  without a later one that lifts it.
 
 Otherwise `ESCALATE`. When in doubt, escalate: an extra escalation costs the
 owner a minute, a bad merge costs far more.
@@ -128,14 +130,15 @@ Unless disabled in `.agents/escalation.md`, these do not escalate on their own
   a lower bound to the fixed version. `lockfiles` is not empty, every changed
   package was already locked, and every lockfile is `status: checked` with
   `no_packages_added_or_removed` and `all_within_semver_bound` (same major; same
-  minor for `0.x`), empty `source_changed` and `artifact_name_mismatch`, and nothing in
-  `changed_without_version` or `changed_outside_packages` but the project's own
-  entry repeating the raised bound. The pull request names the advisory each changed package
-  fixes, and its new version is outside every `vulnerable_version_range` of that
-  advisory and at or past the `first_patched_version` of its range. Required CI
-  runs a green dependency audit. Anything else, an `unsupported_lockfile`
-  included, escalates. Read the lockfile diff yourself too: the facts do not
-  replace it.
+  minor for `0.x`), empty `source_changed` and `artifact_name_mismatch`, and
+  nothing in `changed_without_version` or `changed_outside_packages` but the
+  project's own entry repeating the raised bound. The pull request names the
+  advisory each changed package fixes, and its new version is outside every
+  `vulnerable_version_range` of that advisory and at or past the
+  `first_patched_version` of its range; an advisory that lists no such range for
+  the package proves nothing. Required CI runs a green dependency audit. Anything
+  else, an `unsupported_lockfile` included, escalates. Read the lockfile diff
+  yourself too: the facts do not replace it.
 
 ## Default escalation policy
 
