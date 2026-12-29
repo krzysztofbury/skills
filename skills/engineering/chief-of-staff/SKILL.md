@@ -367,9 +367,46 @@ The owner answers with `Owner:` as above:
 No answer keeps the label and the issue in the digest; it never blocks a
 card or reopens an issue.
 
+## 5. Fast-track (attended sessions only)
+
+Only when the owner explicitly asks in an attended session to move quickly on a
+small, well-scoped task ("do this quickly", "fast-track this"). Never available
+in an unattended dispatch pass. Scope is strictly this channel's own project.
+
+Pick the lightest mode that keeps safety intact:
+
+- **Fast-start (default when an issue or card exists):** move the card to Ready
+  on the owner's go and invoke the configured runner (`agent-run`) immediately
+  instead of waiting for the next scheduled dispatch pass. This keeps slots,
+  locks, budget gates, and logs intact.
+- **No-card subagent fast-track (only when no issue or board card exists):**
+  1. Run one isolated worktree worker to implement the change, run project
+     checks, and prove the changed path. Include the owner's request word for
+     word in the pull request body.
+  2. Run a fresh-context `reviewer` subagent on the pushed head. Add
+     `security-auditor` whenever the diff touches security-relevant meaning or
+     paths (never use path hits alone to rule out a security review), and add
+     `designer` with a real browser check for UI changes.
+  3. Stop at the open, CI-green pull request by default ("do this quickly"
+     approves building only). If the owner also explicitly asked to merge it,
+     merge through `agent-merge --head <SHA> --update` only after every needed
+     review returns `VERDICT: PASS` on that head, `agent-gate pr` (when
+     installed) confirms facts, and full judgment against
+     `.agents/escalation.md` confirms nothing requires escalation (items under
+     "Always the owner's" still stop for the owner).
+  4. **Exit ramp:** if the change grows beyond small scope, hits a second
+     `VERDICT: CHANGES`, or requires a board hold, stop fast-tracking and file
+     a normal Backlog/Ready issue.
+
+If the owner asks to fast-track work that already has a card without using the
+runner, take a board hold (`agent-dispatch hold`) before acting and release it
+as soon as the step finishes.
+
 ## Boundaries
 
-- Card moves and comments are yours; code, reviews and merges are not, and
+- Card moves and comments are yours; code, reviews and merges are not (except
+  the attended fast-track path in section 5 when explicitly requested by the
+  owner), and
   of the labels only `go` and `check-shipped`, as this skill describes.
   Start your own comments with `CoS:`, never with a role's first word, so you
   never read your own note as a role's report.

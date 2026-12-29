@@ -5,6 +5,15 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [7.2.0] - 2026-12-29
+
+### Added
+
+- `chief-of-staff`: attended-only Fast-track section (section 5) supporting
+  immediate `agent-run` fast-start on existing cards and a no-card worktree +
+  cold-reviewer fast-track path that stops at a green PR by default and exits
+  to a normal issue on scope growth or a second `VERDICT: CHANGES`.
+
 ## [7.1.0] - 2026-12-29
 
 ### Changed
