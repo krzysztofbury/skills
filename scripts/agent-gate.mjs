@@ -325,6 +325,18 @@ export function withinSecuritySemverBound(oldVer, newVer) {
   return b[0] === a[0] && compareSemver(oldVer, newVer) <= 0;
 }
 
+// Why: compared part by part, since a project called good-1.0.1-evil also starts with "good-1.0.1-".
+function isPythonArtifact(url, name, version) {
+  const plain = (text) => text.toLowerCase().replace(/[-_.]+/g, '-');
+  const fileName = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop());
+  if (fileName.endsWith('.whl')) {
+    const parts = fileName.slice(0, -4).split('-');
+    return (parts.length === 5 || parts.length === 6) && plain(parts[0]) === plain(name) && parts[1] === version;
+  }
+  const sdist = /^(.+)-([^-]+)\.(?:tar\.gz|tar\.bz2|tgz|zip)$/.exec(fileName);
+  return Boolean(sdist) && plain(sdist[1]) === plain(name) && sdist[2] === version;
+}
+
 // Name -> versions, where each came from, and the whole entries, so a swapped
 // source or hash under an unchanged version still shows, and so does a download
 // whose file name is not that package at that version.
@@ -342,6 +354,9 @@ export function parseLockfilePackages(filename, content) {
   if (base === 'uv.lock' || base === 'Cargo.lock') {
     // Why: a table header in a form this parser does not split at would hide its package inside the one before it.
     const headers = content.split(/\r?\n/).filter((line) => /^\s*\[/.test(line));
+    // Why: another way to quote or escape a string would hide it from the patterns below.
+    const outsideStrings = content.replace(/"[^"\\\n]*"/g, '').replace(/#.*$/gm, '');
+    if (/["'\\]/.test(outsideStrings)) return null;
     if (headers.some((line) => !/^(\[\[package\]\]|\[(package|manifest|metadata|options)(\.[\w.-]+)?\]|\[\[(package|manifest)\.[\w.-]+\]\])$/.test(line))) return null;
     const blocks = content.split(/^\[\[package\]\]$/m).slice(1);
     for (const block of blocks) {
@@ -350,12 +365,9 @@ export function parseLockfilePackages(filename, content) {
       const source = /^source\s*=\s*(.+?)\s*$/m.exec(block)?.[1] || '';
       if (!name) return null;
       const urls = [...block.matchAll(/"([^"]*:\/\/[^"]*)"/g)].map((m) => m[1]).filter((url) => !source.includes(url));
-      const plain = (text) => text.toLowerCase().replace(/[-_.+]+/g, '-');
-      const wanted = plain(`${name}-${version}`);
-      const artifactsMatch = urls.every((url) => {
-        const fileName = plain(decodeURIComponent(url.split(/[?#]/)[0].split('/').pop()));
-        return fileName.startsWith(`${wanted}-`);
-      });
+      const artifactsMatch = !/\bpath\s*=/.test(block)
+        && [...block.matchAll(/\burl\s*=\s*"([^"]*)"/g)].every((m) => m[1].startsWith('https://'))
+        && urls.every((url) => isPythonArtifact(url, name, version));
       const hosts = [...new Set(urls.map((url) => url.split('/').slice(0, 3).join('/')))].sort();
       add(name, version || '', [source, ...hosts].join(' '), block.trim(), artifactsMatch);
     }
@@ -363,7 +375,8 @@ export function parseLockfilePackages(filename, content) {
   }
   if (base === 'package-lock.json') {
     const parsed = JSON.parse(content);
-    if (!parsed.packages || typeof parsed.packages !== 'object') return null;
+    // Why: version 2 also holds an older list that only old npm versions install from.
+    if (!parsed.packages || typeof parsed.packages !== 'object' || parsed.dependencies) return null;
     for (const [k, v] of Object.entries(parsed.packages)) {
       if (!k) continue;
       const name = k.replace(/^.*node_modules\//, '');
@@ -372,7 +385,7 @@ export function parseLockfilePackages(filename, content) {
       if (v?.resolved && !v.link) {
         const remote = /^https?:/.test(v.resolved);
         source = remote ? new URL(v.resolved).origin : v.resolved;
-        artifactsMatch &&= remote && decodeURIComponent(new URL(v.resolved).pathname).endsWith(`/${name}/-/${name.split('/').pop()}-${v.version}.tgz`);
+        artifactsMatch &&= remote && decodeURIComponent(new URL(v.resolved).pathname) === `/${name}/-/${name.split('/').pop()}-${v.version}.tgz`;
       }
       add(name, v?.version || '', source, JSON.stringify([k, v]), artifactsMatch);
     }
@@ -384,7 +397,7 @@ export function parseLockfilePackages(filename, content) {
 // What a lockfile holds besides its packages: the header, options, the project's own npm entry.
 export function lockfileRest(filename, content) {
   if (filename.split('/').pop() !== 'package-lock.json') return content.split(/^\[\[package\]\]$/m)[0].trim();
-  const { packages, dependencies, ...rest } = JSON.parse(content);
+  const { packages, ...rest } = JSON.parse(content);
   return JSON.stringify([rest, packages?.['']]);
 }
 

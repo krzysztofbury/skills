@@ -510,3 +510,21 @@ test('conditions and wrapped lines of a pre-approval stay visible', (t) => {
   assert.deepEqual(pre.covers_lines, ['ci.yml: add the cache step, but keep permissions read-only', 'docs/API.md: add x']);
   assert.equal(pre.later_owner_comments[0].body, 'owner: stop');
 });
+
+test('look-alike downloads and other ways to write a string do not pass', () => {
+  const uv = (url, quote = '"') => `[[package]]\nname = "good"\nversion = "1.0.1"\nsource = { registry = "https://pypi.org/simple" }\nwheels = [\n    { url = ${quote}${url}${quote}, hash = "sha256:aa" },\n]\n`;
+  const host = 'https://files.pythonhosted.org/packages/ab';
+  const matches = (content) => parseLockfilePackages('uv.lock', content).get('good').artifactsMatch;
+  for (const name of ['good-1.0.1-py3-none-any.whl', 'good-1.0.1-1-py3-none-any.whl', 'good-1.0.1.tar.gz']) assert.equal(matches(uv(`${host}/${name}`)), true, name);
+  for (const name of ['good_1.0.1_evil-1.0.1-py3-none-any.whl', 'good_1-0.1.tar.gz', 'good-1.0.1-evil.tar.gz', 'good-1.0.10-py3-none-any.whl']) assert.equal(matches(uv(`${host}/${name}`)), false, name);
+  assert.equal(matches(uv('http://files.pythonhosted.org/good-1.0.1-py3-none-any.whl')), false);
+  assert.equal(matches(uv(`${host}/good-1.0.1.tar.gz`).replace('url =', 'path =')), false);
+  assert.equal(parseLockfilePackages('uv.lock', uv('https://evil.example/good-1.0.1-py3-none-any.whl', "'")), null);
+  assert.equal(parseLockfilePackages('uv.lock', uv('https:\\x2f/evil.example/good-1.0.1-py3-none-any.whl')), null);
+  assert.ok(parseLockfilePackages('uv.lock', `a = "x" # uv's own note\n${uv(`${host}/good-1.0.1.tar.gz`)}`));
+  assert.ok(parseLockfilePackages('uv.lock', `${uv(`${host}/good-1.0.1.tar.gz`)}dependencies = [{ name = "a", marker = "os_name == 'nt'" }]\n`));
+  const npm = (path, extra = {}) => parseLockfilePackages('package-lock.json', JSON.stringify({ ...extra, packages: { 'node_modules/good': { version: '1.0.1', resolved: `https://registry.npmjs.org${path}` } } }));
+  assert.equal(npm('/good/-/good-1.0.1.tgz').get('good').artifactsMatch, true);
+  assert.equal(npm('/@evil/good/-/good-1.0.1.tgz').get('good').artifactsMatch, false);
+  assert.equal(npm('/good/-/good-1.0.1.tgz', { dependencies: {} }), null);
+});
