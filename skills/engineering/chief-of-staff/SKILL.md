@@ -371,7 +371,8 @@ card or reopens an issue.
 
 Only when the owner explicitly asks in an attended session to move quickly on a
 small, well-scoped task ("do this quickly", "fast-track this"). Never available
-in an unattended dispatch pass. Scope is strictly this channel's own project.
+in an unattended dispatch pass, and only for this project. An open
+`Blocked by #N` still holds the work back.
 
 Pick the lightest mode that keeps safety intact:
 
@@ -384,10 +385,10 @@ Pick the lightest mode that keeps safety intact:
   runner does not count these subagents, so start none while it is paused or at
   its usage limit, and run one such task at a time. Take the model and effort of
   each from the tiers in section 2.
-  1. Run one isolated worktree worker to implement the change, run project
-     checks, and prove the changed path. Include the owner's request word for
-     word in the pull request body, and no `Closes` or `Refs` line: with no card,
-     nothing else picks the pull request up.
+  1. Run one isolated worktree worker that follows the `developer` skill. The
+     pull request body opens with the owner's request: word for word in a private
+     repository, in a public one as a faithful English version without private
+     details. It has no `Closes` or `Refs` line, since there is no issue.
   2. Run a fresh-context `reviewer` subagent on the pushed head. Add
      `security-auditor` whenever the diff touches security-relevant meaning or
      paths (never use path hits alone to rule out a security review), and add
@@ -396,12 +397,13 @@ Pick the lightest mode that keeps safety intact:
      approves building only). If the owner also explicitly asked to merge it,
      run a fresh-context subagent with the `approver` skill once every needed
      review returned `VERDICT: PASS` on that head. It judges the escalation policy
-     and merges or escalates as always, with the owner's request in the pull
-     request as the issue. The request to merge is not an approval of an
-     escalation item, and you never merge it yourself.
+     and merges or escalates as always. Give it the owner's request in the
+     original wording, to use as the issue. That request approves no escalation
+     item and settles no document wording, and you never merge it yourself.
   4. **Exit ramp:** if the change grows beyond small scope or hits a second
-     `VERDICT: CHANGES`, stop fast-tracking, file a normal issue in Backlog that
-     links the pull request, and ask the owner for its go.
+     `VERDICT: CHANGES`, stop fast-tracking, file a normal issue in Backlog, add
+     `Closes #N` for it on a line of its own to the pull request body, so its card
+     shows the pull request and its verdicts, and ask the owner for its go.
 
 ## Boundaries
 
