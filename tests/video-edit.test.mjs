@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -126,4 +126,98 @@ test('video-edit render.py --clean-work cleans intermediates after full render a
   assert.equal(existsSync(join(proj, 'work/program_raw.mkv')), false);
   assert.equal(existsSync(join(proj, 'work/seg_000.mkv')), false);
   assert.equal(existsSync(join(proj, 'work/render.json')), true);
+});
+
+test('video-edit render.py writes final.otio with another python3 on PATH when its own lacks opentimelineio', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'video-edit-otio-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const binDir = join(dir, 'bin');
+  installFfmpegStubs(binDir);
+  // Hides opentimelineio from the Python that runs the render, whatever is installed.
+  const blocked = join(dir, 'blocked');
+  mkdirSync(blocked);
+  writeFileSync(join(blocked, 'opentimelineio.py'), 'raise ImportError("hidden by the test")\n');
+  const python = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).stdout.trim();
+
+  const proj = join(dir, 'project');
+  mkdirSync(proj);
+  const src = join(proj, 'take1.mp4');
+  writeFileSync(src, 'fake-mp4');
+  const edlPath = join(proj, 'edl.json');
+  writeFileSync(edlPath, JSON.stringify({
+    name: 'demo', language: 'en', fps: 25, subtitles: false,
+    sources: { a: src }, segments: [{ source: 'a', start: 0.0, end: 2.0 }],
+  }));
+  const env = { ...process.env, PYTHONPATH: blocked, PATH: `${binDir}:${process.env.PATH}` };
+
+  // No Python has it: the render still succeeds and says so.
+  const without = spawnSync(python, [renderPy, edlPath], { env, encoding: 'utf8' });
+  assert.equal(without.status, 0, without.stderr);
+  assert.match(without.stdout, /skipped final\.otio/);
+  assert.equal(existsSync(join(proj, 'final.otio')), false);
+
+  const otioOnlyWithout = spawnSync(python, [renderPy, edlPath, '--otio-only'], { env, encoding: 'utf8' });
+  assert.notEqual(otioOnlyWithout.status, 0);
+  assert.match(otioOnlyWithout.stdout, /skipped final\.otio/);
+
+  // One python3 has it but fails to write, a later one works: the render carries on to that one.
+  const fakeLib = join(dir, 'fake-lib');
+  mkdirSync(fakeLib);
+  writeFileSync(join(fakeLib, 'opentimelineio.py'), [
+    'from unittest.mock import MagicMock',
+    'opentime = schema = MagicMock()',
+    'class adapters:',
+    '    write_to_file = staticmethod(lambda timeline, path: open(path, "w").write("otio"))',
+  ].join('\n') + '\n');
+  const broken = join(dir, 'broken');
+  const working = join(dir, 'working');
+  mkdirSync(broken);
+  mkdirSync(working);
+  writeFileSync(join(broken, 'python3'), '#!/usr/bin/env bash\n[[ "$1" == -c ]] || { echo "broken library" >&2; exit 1; }\n');
+  writeFileSync(join(working, 'python3'), `#!/usr/bin/env bash\nPYTHONPATH='${fakeLib}' exec '${python}' "$@"\n`);
+  chmodSync(join(broken, 'python3'), 0o755);
+  chmodSync(join(working, 'python3'), 0o755);
+  const otio = join(proj, 'final.otio');
+
+  const onlyBroken = spawnSync(python, [renderPy, edlPath, '--clean-work'], {
+    env: { ...env, PATH: `${env.PATH}:${broken}` }, encoding: 'utf8',
+  });
+  assert.equal(onlyBroken.status, 0, onlyBroken.stderr);
+  assert.match(onlyBroken.stdout, /broken library[^]*skipped final\.otio[^]*cleaned 3[^]*rendered/);
+
+  const envOther = { ...env, PATH: `${env.PATH}:${broken}:${working}` };
+  const withOther = spawnSync(python, [renderPy, edlPath], { env: envOther, encoding: 'utf8' });
+  assert.equal(withOther.status, 0, withOther.stderr);
+  assert.doesNotMatch(withOther.stdout, /skipped final\.otio/);
+  assert.equal(readFileSync(otio, 'utf8'), 'otio');
+
+  // --otio-only finds that Python too, and writes nothing but the timeline.
+  rmSync(otio);
+  rmSync(join(proj, 'final.mp4'));
+  const otioOnly = spawnSync(python, [renderPy, edlPath, '--otio-only'], { env: envOther, encoding: 'utf8' });
+  assert.equal(otioOnly.status, 0, otioOnly.stderr);
+  assert.equal(readFileSync(otio, 'utf8'), 'otio');
+  assert.equal(existsSync(join(proj, 'final.mp4')), false);
+
+  // Without a finished render there is nothing to write from.
+  rmSync(join(proj, 'work/render.json'));
+  const noRender = spawnSync(python, [renderPy, edlPath, '--otio-only'], { env: envOther, encoding: 'utf8' });
+  assert.notEqual(noRender.status, 0);
+  assert.match(noRender.stderr, /missing .*render\.json; run a full render first/);
+});
+
+const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+test('video-edit verify.py reads a steady tone as steady when the window is not a whole number of steps', { skip: !hasFfmpeg && 'needs ffmpeg' }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'video-edit-rms-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const wav = join(dir, 'tone.wav');
+  const made = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=f=1000:r=48000:d=1', wav], { encoding: 'utf8' });
+  assert.equal(made.status, 0, made.stderr);
+  const code = 'import json, sys; sys.path.insert(0, sys.argv[1]); import verify; print(json.dumps(verify.rms_steps(sys.argv[2], 0.1, 0.32, "anull")))';
+  const res = spawnSync('python3', ['-B', '-c', code, dirname(renderPy), wav], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  const levels = JSON.parse(res.stdout);
+  assert.equal(levels.length, 4);
+  assert.ok(Math.max(...levels) - Math.min(...levels) < 0.5, res.stdout);
 });

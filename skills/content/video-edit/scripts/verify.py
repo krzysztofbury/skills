@@ -29,9 +29,10 @@ def ff(args):
 
 
 def rms_steps(path, start, dur, af, step=4800):
-    """RMS level (dB) per step of samples (4800 = 100 ms at 48 kHz) over a window."""
+    """RMS level (dB) per step of samples (4800 = 100 ms at 48 kHz) over a window.
+    p=0: a shorter last step is measured as it is, not padded with silence, which reads too low."""
     out = ff(["-nostdin", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(path), "-af",
-              f"{af},asetnsamples={step},astats=metadata=1:reset=1,"
+              f"{af},asetnsamples={step}:p=0,astats=metadata=1:reset=1,"
               "ametadata=print:key=lavfi.astats.Overall.RMS_level", "-f", "null", "-"])
     vals = re.findall(r"RMS_level=(-?inf|-?[0-9.]+)", out)
     return [float("-inf") if "inf" in v else float(v) for v in vals]

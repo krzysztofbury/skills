@@ -19,7 +19,9 @@ with its source, marks what is only convention, and says where the skill
 applies it. Read it before changing a default.
 
 Scripts live in `scripts/`; run them with `bash` and `python3`. `final.otio`
-needs a Python with `opentimelineio`; without it the render skips that file.
+needs `opentimelineio` in any `python3` on `PATH` (the render finds it); without
+it the render skips that file, and `render.py <project>/edl.json --otio-only`
+writes it later.
 
 ## Workflow
 
@@ -43,7 +45,7 @@ needs a Python with `opentimelineio`; without it the render skips that file.
    segment through the real layout (crops, panels, the caption band on a
    short). Fix crops, scrolled screens and stale panels here, not after a render.
 7. **Render.** `python3 scripts/render.py <project>/edl.json`. Pass
-   `--clean-work` to delete the large lossless intermediates (`work/seg_*.mkv`,
+   `--clean-work` to delete the large near-lossless intermediates (`work/seg_*.mkv`,
    `work/concat.txt`, `work/program_raw.mkv`) once the render finishes instead
    of chaining `rm` in the shell (note that `--subs-only` needs
    `work/program_raw.mkv`, so leave `--clean-work` off while iterating on
