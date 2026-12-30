@@ -70,6 +70,7 @@ HYPERFRAMES = "hyperframes@0.8.168"
 FADE = 0.03            # audio fade at every segment boundary, seconds
 BLEEP_PAD = 0.04       # widen each bleep window a little, seconds
 BLEEP_HZ = 1000
+OTIO_CHILD = "VIDEO_EDIT_OTIO_CHILD"  # set for the Python that is asked to write final.otio
 # Segments are temporary and encoded again, so spend bits on them, not CPU time.
 SEGMENT_ENC = ["-c:v", "libx264", "-crf", "8", "-preset", "superfast", "-c:a", "pcm_s16le"]
 FINAL_ENC = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
@@ -357,7 +358,7 @@ def write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, tim
 
 
 def clean_work(work):
-    """Remove large lossless render intermediates while keeping render.json, bleep.wav and sheets."""
+    """Remove large near-lossless render intermediates while keeping render.json, bleep.wav and sheets."""
     removed = 0
     if work.is_symlink() or not work.is_dir():
         return 0
@@ -387,7 +388,11 @@ def main():
         r_path = work / "render.json"
         if not r_path.is_file():
             sys.exit(f"missing {r_path}; run a full render first")
-        write_otio(d, edl, json.loads(r_path.read_text()))
+        summary = json.loads(r_path.read_text())
+        if os.environ.get(OTIO_CHILD):  # started by write_otio_anywhere: never search again
+            write_otio(d, edl, summary)
+        elif not write_otio_anywhere(edl_path, d, edl, summary):
+            sys.exit(1)
         return
     brand = load_brand(edl, d)
     lang = edl.get("language")
@@ -495,10 +500,7 @@ def main():
                "cue_midpoints": subtitles.cue_midpoints(words_out), "caption_y": caption_y,
                "bleep_wav": str(bleep_wav), "loudness_in": m["input_i"]}
     (work / "render.json").write_text(json.dumps(summary, indent=2))
-    if has_otio():
-        write_otio(d, edl, summary)
-    else:
-        write_otio_elsewhere(edl_path)
+    write_otio_anywhere(edl_path, d, edl, summary)
     if "--clean-work" in sys.argv:
         n = clean_work(work)
         print(f"cleaned {n} intermediate file(s) from {work}")
@@ -513,17 +515,26 @@ def has_otio():
     return True
 
 
-def write_otio_elsewhere(edl_path):
-    """Write final.otio with another python3 on PATH: a version manager's Python often comes
-    first and hides the system one that the distribution installs opentimelineio for."""
+def write_otio_anywhere(edl_path, d, edl, summary):
+    """Write final.otio with this Python or another python3 on PATH, and say whether it worked.
+    A version manager's Python often comes first and hides the system one that the
+    distribution installs opentimelineio for."""
+    if has_otio():
+        write_otio(d, edl, summary)
+        return True
     for folder in os.get_exec_path():
         python = Path(folder) / "python3"
         if not (python.is_file() and os.access(python, os.X_OK)):
             continue
-        if subprocess.run([str(python), "-c", "import opentimelineio"], capture_output=True).returncode == 0:
-            run([str(python), str(Path(__file__).resolve()), str(edl_path), "--otio-only"])
-            return
-    print("no python3 on PATH has opentimelineio; skipped final.otio (install opentimelineio for one of them)")
+        if subprocess.run([str(python), "-c", "import opentimelineio"], capture_output=True).returncode != 0:
+            continue
+        res = subprocess.run([str(python), str(Path(__file__).resolve()), str(edl_path), "--otio-only"],
+                             env={**os.environ, OTIO_CHILD: "1"}, capture_output=True, text=True)
+        if res.returncode == 0:
+            return True
+        print(f"{python} could not write final.otio: {res.stderr.strip()[-300:]}")
+    print("skipped final.otio: no python3 on PATH with a working opentimelineio (install it for one of them)")
+    return False
 
 
 def write_otio(d, edl, summary):

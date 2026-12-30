@@ -157,21 +157,54 @@ test('video-edit render.py writes final.otio with another python3 on PATH when i
   assert.match(without.stdout, /skipped final\.otio/);
   assert.equal(existsSync(join(proj, 'final.otio')), false);
 
-  // A later python3 on PATH has it: that one is asked to write the file.
-  const other = join(dir, 'other');
-  mkdirSync(other);
-  const log = join(dir, 'other.log');
-  writeFileSync(join(other, 'python3'), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >>'${log}'\n`);
-  chmodSync(join(other, 'python3'), 0o755);
-  const withOther = spawnSync(python, [renderPy, edlPath], {
-    env: { ...env, PATH: `${env.PATH}:${other}` }, encoding: 'utf8',
+  const otioOnlyWithout = spawnSync(python, [renderPy, edlPath, '--otio-only'], { env, encoding: 'utf8' });
+  assert.notEqual(otioOnlyWithout.status, 0);
+  assert.match(otioOnlyWithout.stdout, /skipped final\.otio/);
+
+  // One python3 has it but fails to write, a later one works: the render carries on to that one.
+  const fakeLib = join(dir, 'fake-lib');
+  mkdirSync(fakeLib);
+  writeFileSync(join(fakeLib, 'opentimelineio.py'), [
+    'from unittest.mock import MagicMock',
+    'opentime = schema = MagicMock()',
+    'class adapters:',
+    '    write_to_file = staticmethod(lambda timeline, path: open(path, "w").write("otio"))',
+  ].join('\n') + '\n');
+  const broken = join(dir, 'broken');
+  const working = join(dir, 'working');
+  mkdirSync(broken);
+  mkdirSync(working);
+  writeFileSync(join(broken, 'python3'), '#!/usr/bin/env bash\n[[ "$1" == -c ]] || { echo "broken library" >&2; exit 1; }\n');
+  writeFileSync(join(working, 'python3'), `#!/usr/bin/env bash\nPYTHONPATH='${fakeLib}' exec '${python}' "$@"\n`);
+  chmodSync(join(broken, 'python3'), 0o755);
+  chmodSync(join(working, 'python3'), 0o755);
+  const otio = join(proj, 'final.otio');
+
+  const onlyBroken = spawnSync(python, [renderPy, edlPath, '--clean-work'], {
+    env: { ...env, PATH: `${env.PATH}:${broken}` }, encoding: 'utf8',
   });
+  assert.equal(onlyBroken.status, 0, onlyBroken.stderr);
+  assert.match(onlyBroken.stdout, /broken library[^]*skipped final\.otio[^]*cleaned 3[^]*rendered/);
+
+  const envOther = { ...env, PATH: `${env.PATH}:${broken}:${working}` };
+  const withOther = spawnSync(python, [renderPy, edlPath], { env: envOther, encoding: 'utf8' });
   assert.equal(withOther.status, 0, withOther.stderr);
   assert.doesNotMatch(withOther.stdout, /skipped final\.otio/);
-  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), [
-    '-c import opentimelineio',
-    `${renderPy} ${edlPath} --otio-only`,
-  ]);
+  assert.equal(readFileSync(otio, 'utf8'), 'otio');
+
+  // --otio-only finds that Python too, and writes nothing but the timeline.
+  rmSync(otio);
+  rmSync(join(proj, 'final.mp4'));
+  const otioOnly = spawnSync(python, [renderPy, edlPath, '--otio-only'], { env: envOther, encoding: 'utf8' });
+  assert.equal(otioOnly.status, 0, otioOnly.stderr);
+  assert.equal(readFileSync(otio, 'utf8'), 'otio');
+  assert.equal(existsSync(join(proj, 'final.mp4')), false);
+
+  // Without a finished render there is nothing to write from.
+  rmSync(join(proj, 'work/render.json'));
+  const noRender = spawnSync(python, [renderPy, edlPath, '--otio-only'], { env: envOther, encoding: 'utf8' });
+  assert.notEqual(noRender.status, 0);
+  assert.match(noRender.stderr, /missing .*render\.json; run a full render first/);
 });
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
