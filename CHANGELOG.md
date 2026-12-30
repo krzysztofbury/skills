@@ -5,6 +5,24 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [7.6.1] - 2026-12-30
+
+### Fixed
+
+- `video-edit`: `render.py` writes `final.otio` with any `python3` on `PATH`
+  that has `opentimelineio`, so a version manager's Python that hides the
+  system one no longer skips the file. `--otio-only` writes it again without a
+  render.
+- `video-edit`: `verify.py` no longer pads the last step of a level check with
+  silence, which failed good bleeps.
+
+### Changed
+
+- `video-edit`: renders use less CPU time. Segments are encoded with a faster
+  preset at higher quality (larger temporary files in `work/`), the loudness
+  pass no longer decodes the video, and the final encode uses the `medium`
+  preset.
+
 ## [7.6.0] - 2026-12-29
 
 ### Added

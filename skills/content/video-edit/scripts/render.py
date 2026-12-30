@@ -1,11 +1,12 @@
 """Render an edit decision list (edl.json) into finished files.
 
-usage: python3 render.py <project>/edl.json [--preview | --subs-only | --prune-work] [--clean-work]
+usage: python3 render.py <project>/edl.json [--preview | --subs-only | --otio-only | --prune-work] [--clean-work]
 
 --preview    writes only work/preview.png: the first and last frame of every planned
              segment through the real layout, in seconds, to check before rendering.
 --subs-only  rebuilds final.srt and re-burns final_subs.mp4 from work/program_raw.mkv
              and work/render.json after editing corrections, without re-rendering final.mp4.
+--otio-only  rewrites only final.otio from work/render.json.
 --clean-work removes intermediate work/ files (seg_*.mkv, concat.txt, program_raw.mkv)
              after a full render completes, keeping render.json, bleep.wav and review sheets.
 --prune-work removes those same intermediate work/ files without rendering (useful after
@@ -15,8 +16,8 @@ Writes next to the EDL:
   final.mp4        clean cut, loudness -14 LUFS, for YouTube with final.srt
   final_subs.mp4   the same with subtitles burned in (box style)
   final.srt        subtitles on the output timeline, bleeped words masked
-  final.otio       editable timeline for Kdenlive or Resolve (only when
-                   opentimelineio is importable by this Python)
+  final.otio       editable timeline for Kdenlive or Resolve (only when this
+                   Python or another python3 on PATH has opentimelineio)
   work/render.json offsets, cut points and bleep windows, read by verify.py
 
 EDL fields (times in seconds, source time unless noted):
@@ -45,7 +46,8 @@ The brand profile is read from the EDL "brand" path, else $VIDEO_EDIT_BRAND,
 else ~/.config/video-edit/brand.json, else neutral defaults.
 
 Each media segment is extracted on its own with 30 ms audio fades, normalised
-to fps, size and 48 kHz stereo, then joined losslessly. Loudness is set in two
+to fps, size and 48 kHz stereo, encoded fast at near-lossless quality, then
+joined without re-encoding. Loudness is set in two
 passes on the joined program. Subtitles are burned last.
 """
 import hashlib
@@ -68,6 +70,10 @@ HYPERFRAMES = "hyperframes@0.8.168"
 FADE = 0.03            # audio fade at every segment boundary, seconds
 BLEEP_PAD = 0.04       # widen each bleep window a little, seconds
 BLEEP_HZ = 1000
+# Segments are temporary and encoded again, so spend bits on them, not CPU time.
+SEGMENT_ENC = ["-c:v", "libx264", "-crf", "8", "-preset", "superfast", "-c:a", "pcm_s16le"]
+FINAL_ENC = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart"]
 LOUDNESS = "I=-14:TP=-1.5:LRA=11"
 DEFAULT_BRAND = {
     "accent": "#2563eb", "text": "#334155", "background": "#ffffff", "font": "Inter",
@@ -188,8 +194,7 @@ def extract(src, start, dur, has_audio, bleeps, fps, w, h, out, fade=True, layou
     video = layout[1] if layout else f"[0:v]{video_chain(fps, w, h)}[v]"
     graph = f"{video};{audio}" + "".join(f";{t}" for t in tones) + mix
     run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
-         "-c:v", "libx264", "-crf", "12", "-preset", "medium", "-c:a", "pcm_s16le", "-t", f"{dur:.3f}",
-         str(out)])
+         *SEGMENT_ENC, "-t", f"{dur:.3f}", str(out)])
 
 
 def words_for(transcripts_dir, src_path, corrections=()):
@@ -325,7 +330,7 @@ def collect_words(timeline, transcripts, transcript_src, corrections, bleeps):
 
 
 def measure_loudnorm(program):
-    meas = run(["ffmpeg", "-hide_banner", "-i", str(program), "-af",
+    meas = run(["ffmpeg", "-hide_banner", "-i", str(program), "-vn", "-af",
                 f"loudnorm={LOUDNESS}:print_format=json", "-f", "null", "-"]).stderr
     m = json.loads(meas[meas.rindex("{"):meas.rindex("}") + 1])
     norm = (f"loudnorm={LOUDNESS}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
@@ -367,7 +372,7 @@ def clean_work(work):
 def main():
     positional = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(positional) != 1:
-        sys.exit("usage: python3 render.py <project>/edl.json [--preview | --subs-only | --prune-work] [--clean-work]")
+        sys.exit("usage: python3 render.py <project>/edl.json [--preview | --subs-only | --otio-only | --prune-work] [--clean-work]")
     edl_path = Path(positional[0]).resolve()
     if not edl_path.is_file():
         sys.exit(f"EDL file not found: {edl_path}")
@@ -378,6 +383,12 @@ def main():
         print(f"pruned {n} intermediate file(s) from {work}")
         return
     edl = json.loads(edl_path.read_text())
+    if "--otio-only" in sys.argv:
+        r_path = work / "render.json"
+        if not r_path.is_file():
+            sys.exit(f"missing {r_path}; run a full render first")
+        write_otio(d, edl, json.loads(r_path.read_text()))
+        return
     brand = load_brand(edl, d)
     lang = edl.get("language")
     if not lang or (brand.get("languages") and lang not in brand["languages"]):
@@ -399,8 +410,7 @@ def main():
     if "--preview" in sys.argv:
         preview(segments, edl, brand, sources, cfg, short, fps, w, h, work)
         return
-    enc = ["-c:v", "libx264", "-crf", "18", "-preset", "slow", "-pix_fmt", "yuv420p",
-           "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart"]
+    enc = FINAL_ENC
     if "--subs-only" in sys.argv:
         r_path, program = work / "render.json", work / "program_raw.mkv"
         if not r_path.is_file():
@@ -462,7 +472,7 @@ def main():
         cursor += dur
         parts.append(part)
 
-    # Join losslessly: every part shares codec, fps, size and audio format.
+    # Join without re-encoding: every part shares codec, fps, size and audio format.
     concat = work / "concat.txt"
     concat.write_text("".join(f"file '{p}'\n" for p in parts))
     program = work / "program_raw.mkv"
@@ -485,19 +495,42 @@ def main():
                "cue_midpoints": subtitles.cue_midpoints(words_out), "caption_y": caption_y,
                "bleep_wav": str(bleep_wav), "loudness_in": m["input_i"]}
     (work / "render.json").write_text(json.dumps(summary, indent=2))
-    write_otio(d, edl, summary)
+    if has_otio():
+        write_otio(d, edl, summary)
+    else:
+        write_otio_elsewhere(edl_path)
     if "--clean-work" in sys.argv:
         n = clean_work(work)
         print(f"cleaned {n} intermediate file(s) from {work}")
     print(f"rendered {cursor:.2f}s: {d / 'final.mp4'}")
 
 
+def has_otio():
+    try:
+        import opentimelineio  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def write_otio_elsewhere(edl_path):
+    """Write final.otio with another python3 on PATH: a version manager's Python often comes
+    first and hides the system one that the distribution installs opentimelineio for."""
+    for folder in os.get_exec_path():
+        python = Path(folder) / "python3"
+        if not (python.is_file() and os.access(python, os.X_OK)):
+            continue
+        if subprocess.run([str(python), "-c", "import opentimelineio"], capture_output=True).returncode == 0:
+            run([str(python), str(Path(__file__).resolve()), str(edl_path), "--otio-only"])
+            return
+    print("no python3 on PATH has opentimelineio; skipped final.otio (install opentimelineio for one of them)")
+
+
 def write_otio(d, edl, summary):
     try:
         import opentimelineio as otio
     except ImportError:
-        print("opentimelineio not importable; skipped final.otio (install opentimelineio for this Python)")
-        return
+        sys.exit("opentimelineio is not installed for this Python")
     fps = summary["fps"]
     rt = lambda s: otio.opentime.RationalTime(round(s * fps), fps)  # noqa: E731
     rng = lambda a, n: otio.opentime.TimeRange(rt(a), rt(n))  # noqa: E731
