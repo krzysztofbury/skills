@@ -35,14 +35,16 @@ confirm the result looks right.
 Optional helpers, when installed: `modern-web-guidance` for the platform
 (which native element or CSS feature fits, its browser support and fallback,
 accessibility and loading performance), `emil-design-eng` for polish and
-craft, `break-ui` for hunting broken states, `review-animations` for motion,
-`mobile-native` for touch and small screens. Work without them if absent.
+craft, `break-ui` for hunting broken states, `improve-animations` (`review`
+mode) for motion, `mobile-native` for touch and small screens. Work without
+them if absent.
 
 When helpers disagree, each one decides its own layer:
 
 - The platform choice (native element, CSS feature, fallback) follows
   `modern-web-guidance` and the project's browser support target.
-- Timing, easing and feel follow `emil-design-eng` and `review-animations`.
+- Timing, easing and feel follow `emil-design-eng` and `improve-animations`
+  (`review` mode).
 - A JavaScript animation library is justified only for motion that must stay
   interruptible (springs, gestures); a component library only when the native
   element cannot meet the issue.

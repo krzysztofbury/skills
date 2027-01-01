@@ -5,6 +5,14 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [7.6.2] - 2027-01-01
+
+### Changed
+
+- `designer`: replace retired `review-animations` references with
+  `improve-animations` (`review` mode) following the upstream animation skill
+  consolidation.
+
 ## [7.6.1] - 2026-12-30
 
 ### Fixed
