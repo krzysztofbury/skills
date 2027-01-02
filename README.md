@@ -100,7 +100,7 @@ repository with `.agents/merge-allowlist`, where it escalates instead.
 
 Review a skill and its dependencies before linking it: some require an
 authorized analytics, health-data, database, or network connection.
-`video-edit` needs ffmpeg, Node, and local Whisper; see its Requirements
+`video-edit` needs ffmpeg, Node, git, and Rust; see its Requirements
 section.
 
 ## Safety And Privacy

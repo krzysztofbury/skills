@@ -28,14 +28,18 @@ writes it later.
 1. **Project.** One directory per edit, for example `~/Videos/Edits/<name>/`.
    Never modify sources.
 2. **Transcribe.** `bash scripts/transcribe.sh <lang> <project>/transcripts <videos...>`.
-   Always pass the language; ask the user if unsure. It also measures the
-   audio pauses (`<stem>.pauses`), because Whisper often runs words together.
+   Always pass the language; ask the user if unsure. One recording is
+   recognized in one language. Put the names and technical terms you expect in
+   `VIDEO_EDIT_TERMS="Postgres, vacuum"`; it fixes some of them, not all. The
+   script also measures the audio pauses (`<stem>.pauses`).
 3. **Read.** `python3 scripts/pack_transcript.py <project>/transcripts`. Each
    pause shows its `cut` time (the middle of the silence): use those as segment
-   starts and ends. Add `--gap 0.25` for the tighter pace of a short. Words
-   marked `(?)` need a human ear. `<REF>` marks a line that points elsewhere
-   ("previous video"), `<REPEAT>` a stutter or a Whisper hallucination. Use
-   `scripts/timeline_view.py` at decision points only.
+   starts and ends. Add `--gap 0.25` for the tighter pace of a short. The
+   transcript does not say which words are uncertain: read every name, number,
+   code and technical term in context, and give the user the doubtful ones with
+   their times (older Whisper transcripts mark them `(?)`). `<REF>` marks a
+   line that points elsewhere ("previous video"), `<REPEAT>` a stutter or
+   invented speech. Use `scripts/timeline_view.py` at decision points only.
 4. **Plan, then ask.** Propose the cut in plain words: what stays, what goes
    and why, cards, bleeps, subtitles, length. Wait for approval before
    rendering.
@@ -90,7 +94,7 @@ Optional keys (full reference in the `render.py` docstring):
   from OBS): a source entry may be `{"file": "/abs/cam.mp4", "transcript": "main"}`
   so all tracks share one transcript without symlinks.
 - `corrections`: `[{"source", "start", "end", "text"}]` replaces the words in
-  the window with `text` in the subtitles (a name Whisper misheard); `""`
+  the window with `text` in the subtitles (a misheard name); `""`
   drops them (stutters). The audio is untouched.
 - `jumpcut`: `{"min_pause": 0.3, "keep": 0.1, "punch": 1.12}` splits every
   media segment at pauses, keeping `keep` seconds of air on each side; `punch`
@@ -224,7 +228,8 @@ measured crops, template EDLs and the rules above). Review every
 `~/.config/video-edit/brand.json`, else a neutral default) sets `accent`,
 `text`, `background` (hex), `font` (a Google Fonts family), `logo` (path
 relative to the profile), `header_html` (markup before the header topic, `<b>`
-uses the accent), `url` (end card), `languages` (allowed codes), `canvas`
+uses the accent), `url` (end card), `languages` (allowed codes), `terms` (words to
+expect in every recording), `canvas`
 (background of a vertical short) and `mark` (the logo without words, in
 colours that read on `canvas`, for the header row of a short). See
 `brand.example.json`.
@@ -239,7 +244,9 @@ Nothing from the brand is baked in by hand, so a rebrand is a loop: change
   dip below -55 dB is a usable cut.
 - Keep the laugh or reaction after a punchline; never cut on the punchline.
 - Every segment gets 30 ms audio fades (render does it).
-- Bleep from word timestamps; the subtitle mask must match.
+- Bleep from word timestamps; the subtitle mask must match. End the bleep at the
+  next word or pause, since a word's own end can come too early, and listen for
+  swear words the transcript missed.
 
 ## Defaults
 
@@ -257,12 +264,12 @@ YouTube publishes no target and turns loud uploads down), true peak aimed at
 | Subtitles unreadable on slides | white text on a light slide; the box style fixes it, look at `review.png` |
 | One-word subtitle lines | cues must follow sentences, not character counts |
 | Choppy motion | mixed 30/60 fps sources; render converts to the EDL `fps` |
-| Wrong word in subtitles | Whisper guessed a name; list `(?)` words for the user, fix with `corrections` |
-| No pauses in the transcript, cues that never end | Whisper glued the words and dropped punctuation; `.pauses` from transcribe.sh trims the word timings, cues also break at pauses and length |
+| Wrong word in subtitles | a misheard name, number or code ("H40" for K40); list doubtful ones for the user, fix with `corrections` |
+| No pauses in the transcript, cues that never end | words run together without punctuation, mostly in older Whisper transcripts; `.pauses` from transcribe.sh trims the word timings, cues also break at pauses and length |
 | Duration off by a few frames per cut | segments not on whole frames; render snaps them, verify flags drift |
 | A word from the next sentence in the last caption | it starts inside the cut window; end the segment a frame earlier |
-| Repeated "thank you" at the end of a transcript | Whisper hallucinates on silence or music; `<REPEAT>` flags it, never cut past the last real word |
-| Misheard domain words ("joints" for joins, "region" for right join) | read flagged and technical words in context, fix with `corrections` |
+| Repeated "thank you" at the end of a transcript | speech invented over silence or music; `<REPEAT>` flags it, never cut past the last real word |
+| Misheard domain words ("joints" for joins, "region" for right join) | common for technical terms of one language inside speech in another; add them to `VIDEO_EDIT_TERMS`, read them in context, fix the rest with `corrections` |
 | "no stray bleep" FAIL with no bleeps in the EDL | a voice harmonic or ringing after a hard cut; verify now skips the check when no bleeps are planned |
 | Later videos skipped in a batch loop | ffmpeg reads stdin; scripts use `-nostdin`, add it to your own loops too |
 | A still from a layout shows only the canvas | the overlay's first output frame comes before the panels' first frame; grab three frames and keep the last (`--preview` does) |
@@ -270,13 +277,16 @@ YouTube publishes no target and turns loud uploads down), true peak aimed at
 | Subtitle `TAIL` bleeds onto a Title or End card | `build_srt` now clamps cue ends before card boundaries (`hard_stops`); check cut boundaries in `final.srt` before burning |
 | `no flash frame` FAIL on static screen recordings | `signalstats` prints tiny deltas in scientific notation (`7.3e-05`), fixed in `verify.py`; 2-frame mouse-wheel scroll ticks on a completely static terminal can still spike `YAVG` - inspect consecutive frames before re-rendering |
 
-Whisper tends to drop fillers ("um", "uh"), so filler removal from the
-transcript alone is unreliable; look for short gaps and check them with
+Speech recognition tends to drop fillers ("um", "uh"), so filler removal from
+the transcript alone is unreliable; look for short gaps and check them with
 `timeline_view.py`.
 
 ## Requirements
 
 ffmpeg, ImageMagick, Noto Sans, Node 22+ (for `npx hyperframes@0.8.168`, which
-uses headless Chrome), `jq`, and local Whisper:
-`uv tool install --python 3.12 whisper-ctranslate2` (the model, about 1.6 GB,
-downloads on first use). Optional: `opentimelineio` for the editor timeline.
+uses headless Chrome), `jq`, and for speech recognition git and
+[Rust](https://rustup.rs): `python3 scripts/tinyasr.py --setup en pl` builds
+[TinyASR](https://github.com/dkaraush/tinyasr) (Apache-2.0) from a pinned commit
+and fetches the models of the languages you name, about 30 to 40 MB each. The
+first transcription does the same when you skip this step. It runs on the
+processor, offline once set up. Optional: `opentimelineio` for the editor timeline.

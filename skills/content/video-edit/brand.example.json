@@ -8,5 +8,6 @@
   "mark": "mark.png",
   "header_html": "My <b>Channel</b>:",
   "url": "example.com",
-  "languages": ["en"]
+  "languages": ["en"],
+  "terms": ["My Product"]
 }

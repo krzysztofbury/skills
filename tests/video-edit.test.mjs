@@ -207,6 +207,82 @@ test('video-edit render.py writes final.otio with another python3 on PATH when i
   assert.match(noRender.stderr, /missing .*render\.json; run a full render first/);
 });
 
+test('video-edit tinyasr.py picks models by the upstream version rule and glues joined words', () => {
+  const code = [
+    'import json, sys; sys.path.insert(0, sys.argv[1]); import tinyasr',
+    'entry = lambda codes, name, version: {"languages": codes, "model": "https://host/resolve/main/models/" + name, "version": version}',
+    'entries = [entry(["en", "ru"], "en-ru.gz", 10), entry(["en-US", "en-GB"], "en.gz", 11),',
+    '           entry(["ru"], "ru-new.gz", 12), entry(["silero-vad"], "vad.gz", 10)]',
+    'picks = [tinyasr.pick(entries, l, v) for l, v in (("en", 10), ("en", 11), ("ru", 11), ("silero-vad", 11), ("silero", 11), ("pl", 11))]',
+    'words = [{"text": "ICD", "start": 1.0, "end": 1.2}, {"text": "-9", "start": 1.2, "end": 1.5, "join": True}, {"text": "next", "start": 2.0, "end": 2.4}]',
+    'print(json.dumps([picks, tinyasr.segment(words), tinyasr.segment([])]))',
+  ].join('\n');
+  const res = spawnSync('python3', ['-B', '-c', code, dirname(renderPy)], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  const [picks, segment, empty] = JSON.parse(res.stdout);
+  assert.deepEqual(picks, ['models/en-ru.gz', 'models/en.gz', 'models/en-ru.gz', 'models/vad.gz', null, null]);
+  assert.deepEqual(segment, {
+    start: 1.0, end: 2.4, text: ' ICD-9 next',
+    words: [{ start: 1.0, end: 1.5, word: ' ICD-9' }, { start: 2.0, end: 2.4, word: ' next' }],
+  });
+  assert.equal(empty, null);
+});
+
+test('video-edit transcribe.sh passes the project and brand terms, keeps finished transcripts and stops on a failure', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'video-edit-transcribe-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const binDir = join(dir, 'bin');
+  installFfmpegStubs(binDir);
+  const calls = join(dir, 'calls');
+  // Stands in for tinyasr.py: notes its arguments, writes the transcript, fails for bad.mp4.
+  writeFileSync(join(binDir, 'python3'), [
+    '#!/usr/bin/env bash',
+    `printf '%s|' "\${@:3}" >>'${calls}'; echo >>'${calls}'`,
+    '[[ "${@: -1}" != *bad.mp4 ]] || exit 1',
+    'echo "{}" >"${@: -2:1}"',
+  ].join('\n') + '\n');
+  chmodSync(join(binDir, 'python3'), 0o755);
+  const brand = join(dir, 'brand.json');
+  writeFileSync(brand, '{"languages": ["en"], "terms": ["Postgres", "index scan"]}');
+  const transcribe = (env, ...args) => spawnSync('bash', [join(dirname(renderPy), 'transcribe.sh'), ...args], {
+    env: { ...process.env, PATH: `${binDir}:${process.env.PATH}`, VIDEO_EDIT_BRAND: brand, VIDEO_EDIT_TERMS: '', ...env }, encoding: 'utf8',
+  });
+  const out = join(dir, 'transcripts');
+
+  const first = transcribe({ VIDEO_EDIT_TERMS: 'vacuum' }, 'en', out, '/v/one take.mp4');
+  assert.equal(first.status, 0, first.stderr);
+  const again = transcribe({}, 'en', out, '/v/one take.mp4', '/v/two.mp4');
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /cached: one take/);
+  assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
+    `--terms=vacuum, Postgres, index scan|--|en|${out}/one take.json|/v/one take.mp4|`,
+    `--terms=Postgres, index scan|--|en|${out}/two.json|/v/two.mp4|`,
+  ]);
+
+  const failed = transcribe({}, 'en', out, '/v/bad.mp4');
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /transcription failed: \/v\/bad\.mp4/);
+  const language = transcribe({}, 'pl', out, '/v/three.mp4');
+  assert.equal(language.status, 2);
+  assert.match(language.stderr, /language pl not allowed/);
+});
+
+test('video-edit words.py stretches a word without length up to the next word or silence, so jumpcut sees no false pause', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'video-edit-words-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const word = (start, end, text) => ({ start, end, word: ` ${text}` });
+  const transcript = join(dir, 'a.json');
+  writeFileSync(transcript, JSON.stringify({ segments: [{ words: [
+    word(1.0, 1.04, 'jest'), word(1.2, 1.9, 'next'), word(2.0, 2.04, 'programme'), word(3.0, 3.04, '72'), word(5.0, 5.6, 'end'),
+  ] }] }));
+  writeFileSync(join(dir, 'a.pauses'), '2.3 2.95\n');
+  const code = 'import json, sys; sys.path.insert(0, sys.argv[1]); import words; print(json.dumps([[w["start"], round(w["end"], 2)] for w in words.load_words(sys.argv[2])]))';
+  const res = spawnSync('python3', ['-B', '-c', code, dirname(renderPy), transcript], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  // Up to the next word, untouched, up to the silence, by its digits, untouched.
+  assert.deepEqual(JSON.parse(res.stdout), [[1.0, 1.2], [1.2, 1.9], [2.0, 2.3], [3.0, 3.56], [5.0, 5.6]]);
+});
+
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 test('video-edit verify.py reads a steady tone as steady when the window is not a whole number of steps', { skip: !hasFfmpeg && 'needs ffmpeg' }, (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'video-edit-rms-test-'));

@@ -100,7 +100,7 @@ alone or together as a review-gated pipeline:
 | Triage clipped Markdown articles into concise notes or checklists | `clipping-curator` | Manual (`/clipping-curator`) | `disable-model-invocation: true`; reads `~/.config/clipping-curator/` |
 | Analyze website traffic, landing pages, SEO, and conversions | `plausible-insights` | Auto or explicit | Stats API or Plausible MCP |
 | Write a one-page beat sheet for a one-take video or screencast | `video-script` | Auto or explicit | Hands off to `video-edit` after recording |
-| Cut footage from a transcript, add subtitles/cards, fix loudness, export Shorts | `video-edit` | Auto or explicit | Requires `ffmpeg`, Node, and local Whisper |
+| Cut footage from a transcript, add subtitles/cards, fix loudness, export Shorts | `video-edit` | Auto or explicit | Requires `ffmpeg`, Node, git, and Rust (builds TinyASR) |
 | Format a message cleanly for mobile WhatsApp reading | `whatsapp-formatter` | Auto or explicit | Plain mobile-first markup |
 
 ### 5. Personal utilities

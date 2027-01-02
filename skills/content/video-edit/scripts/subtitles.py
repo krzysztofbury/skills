@@ -1,7 +1,7 @@
-"""Subtitle cues from Whisper word timestamps.
+"""Subtitle cues from word timestamps.
 
 Cues follow sentences, split at a comma when long, and wrap into at most two
-balanced lines. Whisper sometimes returns no punctuation at all, so a long
+balanced lines. A transcript can lack punctuation, so a long
 pause also ends a sentence and a cue never grows past two lines. Used by render.py; importable on its own.
 """
 

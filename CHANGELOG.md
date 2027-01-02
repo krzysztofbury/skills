@@ -5,6 +5,25 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [8.0.0] - 2027-01-02
+
+### Changed
+
+- `video-edit`: transcription uses [TinyASR](https://github.com/dkaraush/tinyasr)
+  instead of Whisper. It is much faster, needs about 120 MB of memory and places
+  words at pauses more exactly, so cuts are cleaner. It hears technical terms
+  less well, above all those of one language inside speech in another, and gives
+  no confidence per word, so read names, numbers and terms before they go into
+  subtitles. To update: install git and [Rust](https://rustup.rs), then run
+  `python3 scripts/tinyasr.py --setup en pl` in the skill's directory with your
+  languages. Existing transcripts keep working. `whisper-ctranslate2` is no
+  longer used.
+
+### Added
+
+- `video-edit`: `VIDEO_EDIT_TERMS` and the brand profile's `terms` name words
+  to expect in a recording.
+
 ## [7.6.2] - 2027-01-01
 
 ### Changed

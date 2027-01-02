@@ -5,12 +5,13 @@ usage: python3 pack_transcript.py <transcripts_dir> [--gap 0.4] [--low 0.9]
 One phrase per line, broken at pauses of at least --gap seconds, shown as
 [gap 0.62s, cut 1662.94]: cut there, in the middle of the pause. Word timings
 are trimmed with the measured pauses (<stem>.pauses from transcribe.sh, see
-words.py), since Whisper alone often runs words together and hides pauses.
-Words under --low confidence are marked with (?) and need a human ear before
-they go into subtitles. Lines are flagged <REF> when they point elsewhere
+words.py). A transcript from TinyASR has no confidence per word: the header says
+so, and names, numbers and technical terms need a check against the recording.
+In older transcripts from Whisper, words under --low confidence are marked (?)
+and need a human ear before they go into subtitles. Lines are flagged <REF> when they point elsewhere
 ("previous video", "later in the video"), which breaks a standalone short, and
-<REPEAT> when a word or two repeat four or more times, which is how Whisper
-hallucinates on silence or music, often at the end of a recording. Read this
+<REPEAT> when a word or two repeat four or more times, a stutter
+or speech invented over silence or music, often at the end of a recording. Read this
 instead of watching the footage; pull frames with timeline_view.py only where a
 cut decision needs a look.
 """
@@ -45,6 +46,8 @@ def main():
     for f in sorted(Path(a.dir).glob("*.json")):
         words = load_words(f)
         note = "" if load_pauses(f) else "  (no .pauses file: word gaps only, rerun transcribe.sh)"
+        if words and not any("probability" in w for w in words):
+            note += "  (no word confidence: check names, numbers and technical terms)"
         print(f"## {f.stem}{note}")
         line, start, prev_end = [], None, None
         for w in words:

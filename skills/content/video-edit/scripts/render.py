@@ -21,14 +21,14 @@ Writes next to the EDL:
   work/render.json offsets, cut points and bleep windows, read by verify.py
 
 EDL fields (times in seconds, source time unless noted):
-  name, language (Whisper code such as en or pl), fps, width, height
+  name, language (a code such as en or pl), fps, width, height
   brand:     optional path to a brand profile (see brand.example.json)
   sources:   {"key": "/absolute/path.mp4" | {"file": "/abs/path.mp4", "transcript": "key_or_stem"}, ...}
   segments:  [{"source": key, "start": s, "end": e, "quote": "...", "reason": "..."}
               | {"card": "title" | "endcard", "duration": d, "vars": {...}}]
   bleeps:    [{"source": key, "start": s, "end": e, "mask": "K***a"}]
   corrections: [{"source": key, "start": s, "end": e, "text": "ctid"}]  words in the
-             window become one word with this text (names Whisper got wrong);
+             window become one word with this text (misheard names);
              "text": "" drops them from the subtitles only (stutters, fillers)
   jumpcut:   {"min_pause": 0.3, "keep": 0.1, "punch": 1.12}  split media segments at
              pauses of min_pause or more, keeping keep seconds each side; punch zooms
