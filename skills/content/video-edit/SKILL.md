@@ -253,7 +253,6 @@ YouTube publishes no target and turns loud uploads down), true peak aimed at
 
 | Symptom | Cause and check |
 |---|---|
-| Bleep plays at the clip start | ffmpeg `adelay` needs milliseconds; verify flags any tone outside planned windows |
 | Subtitles unreadable on slides | white text on a light slide; the box style fixes it, look at `review.png` |
 | One-word subtitle lines | cues must follow sentences, not character counts |
 | Choppy motion | mixed 30/60 fps sources; render converts to the EDL `fps` |

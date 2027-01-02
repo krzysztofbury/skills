@@ -5,6 +5,17 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [7.6.4] - 2027-01-02
+
+### Fixed
+
+- `video-edit`: the bleep has the same level, a little under the speech, in
+  every video. It was mixed in before the loudness pass, so it came out too
+  quiet in an already loud recording. The bleep in the editor timeline follows
+  the level of the recordings.
+- `video-edit`: `verify.py` no longer fails "speech muted" for a bleep that a
+  cut split into short pieces. One too short to measure is listed to listen to.
+
 ## [7.6.3] - 2027-01-02
 
 ### Fixed

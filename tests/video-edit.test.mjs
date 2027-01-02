@@ -230,6 +230,37 @@ test('video-edit words.py moves a word start out of the silence it lies in and k
 });
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+test('video-edit render.py gives the bleep the same level in a quiet and in a loud recording', { skip: !hasFfmpeg && 'needs ffmpeg' }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'video-edit-bleep-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ffmpeg = (...args) => spawnSync('ffmpeg', ['-nostdin', '-hide_banner', ...args], { encoding: 'utf8' });
+  const level = (file, from) => Number(ffmpeg('-ss', from, '-t', '0.6', '-i', file, '-af', 'bandpass=f=1000:w=50,astats', '-f', 'null', '-')
+    .stderr.match(/Overall[\s\S]*?RMS level dB: (-?[\d.]+)/)[1]);
+  const levels = [0.02, 0.5].map((amplitude) => {
+    const proj = join(dir, String(amplitude));
+    mkdirSync(proj);
+    const src = join(proj, 'take.mkv');
+    const made = ffmpeg('-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:r=25', '-f', 'lavfi', '-i', `anoisesrc=a=${amplitude}:c=pink:r=48000:seed=1`, '-t', '5', '-c:a', 'pcm_s16le', src);
+    assert.equal(made.status, 0, made.stderr);
+    const edl = join(proj, 'edl.json');
+    writeFileSync(edl, JSON.stringify({
+      name: 'demo', language: 'en', fps: 25, width: 64, height: 64, subtitles: false, sources: { a: src },
+      segments: [{ source: 'a', start: 0, end: 5 }], bleeps: [{ source: 'a', start: 2, end: 3 }],
+    }));
+    const res = spawnSync('python3', ['-B', renderPy, edl], { encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stderr);
+    return level(join(proj, 'final.mp4'), '2.2');
+  });
+  for (const db of levels) assert.ok(Math.abs(db + 20) < 2, `bleep at ${levels} dB, not near -20`);
+});
+
+test('video-edit verify.py measures the pieces of a bleep that a cut split as one window', () => {
+  const code = 'import json, sys; sys.path.insert(0, sys.argv[1]); import verify; print(json.dumps(verify.merged([[5.0, 5.5], [1.0, 1.1], [1.1, 1.3], [5.2, 5.4]])))';
+  const res = spawnSync('python3', ['-B', '-c', code, dirname(renderPy)], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(JSON.parse(res.stdout), [[1.0, 1.3], [5.0, 5.5]]);
+});
+
 test('video-edit verify.py reads a steady tone as steady when the window is not a whole number of steps', { skip: !hasFfmpeg && 'needs ffmpeg' }, (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'video-edit-rms-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

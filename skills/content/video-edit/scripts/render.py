@@ -70,12 +70,14 @@ HYPERFRAMES = "hyperframes@0.8.168"
 FADE = 0.03            # audio fade at every segment boundary, seconds
 BLEEP_PAD = 0.04       # widen each bleep window a little, seconds
 BLEEP_HZ = 1000
+BLEEP_DB = -20         # RMS of the tone in the finished video, where speech is at -14 LUFS
 OTIO_CHILD = "VIDEO_EDIT_OTIO_CHILD"  # set for the Python that is asked to write final.otio
 # Segments are temporary and encoded again, so spend bits on them, not CPU time.
 SEGMENT_ENC = ["-c:v", "libx264", "-crf", "8", "-preset", "superfast", "-c:a", "pcm_s16le"]
 FINAL_ENC = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
              "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart"]
-LOUDNESS = "I=-14:TP=-1.5:LRA=11"
+TARGET_LUFS = -14
+LOUDNESS = f"I={TARGET_LUFS}:TP=-1.5:LRA=11"
 DEFAULT_BRAND = {
     "accent": "#2563eb", "text": "#334155", "background": "#ffffff", "font": "Inter",
     "logo": None, "mark": None, "header_html": "", "url": "", "languages": None,
@@ -173,7 +175,8 @@ def video_chain(fps, w, h):
 
 
 def extract(src, start, dur, has_audio, bleeps, fps, w, h, out, fade=True, layout=None):
-    """One normalised segment; bleeps are (start, end) relative to the segment.
+    """One normalised segment; bleeps are (start, end) relative to the segment and only muted
+    here: add_bleeps puts the tone in after the loudness pass.
     layout: (extra inputs, graph from [0:v] to [v]) from shorts.view_graph, else scale and pad."""
     inputs = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src)]
     if layout:
@@ -181,19 +184,11 @@ def extract(src, start, dur, has_audio, bleeps, fps, w, h, out, fade=True, layou
     if has_audio:
         mute = "".join(f",volume=0:enable='between(t,{a:.3f},{b:.3f})'" for a, b in bleeps)
         fades = f",afade=t=in:d={FADE},afade=t=out:st={max(dur - FADE, 0):.3f}:d={FADE}" if fade else ""
-        audio = f"[0:a]aresample=48000,aformat=channel_layouts=stereo{mute}{fades}[dia]"
+        audio = f"[0:a]aresample=48000,aformat=channel_layouts=stereo{mute}{fades}[a]"
     else:
-        audio = f"anullsrc=r=48000:cl=stereo,atrim=0:{dur:.3f}[dia]"
-    tones, labels = [], ["[dia]"]
-    for i, (a, b) in enumerate(bleeps):
-        # adelay takes milliseconds; a bare "5.02s" is not read as seconds on this ffmpeg
-        tones.append(f"sine=f={BLEEP_HZ}:r=48000:d={b - a:.3f},volume=0.2,"
-                     f"aformat=channel_layouts=stereo,adelay={round(a * 1000)}:all=1[t{i}]")
-        labels.append(f"[t{i}]")
-    mix = (f";{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=first[a]"
-           if bleeps else ";[dia]anull[a]")
+        audio = f"anullsrc=r=48000:cl=stereo,atrim=0:{dur:.3f}[a]"
     video = layout[1] if layout else f"[0:v]{video_chain(fps, w, h)}[v]"
-    graph = f"{video};{audio}" + "".join(f";{t}" for t in tones) + mix
+    graph = f"{video};{audio}"
     run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
          *SEGMENT_ENC, "-t", f"{dur:.3f}", str(out)])
 
@@ -340,6 +335,22 @@ def measure_loudnorm(program):
     return m, norm
 
 
+def tone(db):
+    """ffmpeg expression for the bleep tone at this RMS level."""
+    return f"{10 ** (db / 20) * 2 ** 0.5:.6f}*sin(2*PI*{BLEEP_HZ}*t)"
+
+
+def add_bleeps(norm, windows):
+    """The loudness filter, then the tone in each muted window. Mixed in before the loudness pass,
+    the tone would be raised or lowered with the speech: too quiet in an already loud recording."""
+    wave = tone(BLEEP_DB)
+    for a, b in windows:
+        # enable works per audio frame, so it opens early and the expression sets the exact edges
+        norm += (f",aeval=exprs='if(between(t,{a:.3f},{b:.3f}),{wave},val(ch))':c=same:"
+                 f"enable='between(t,{a - 0.1:.3f},{b:.3f})'")
+    return norm
+
+
 def write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, timeline, words_out, caption_y):
     hard_stops = [t["out_start"] for t in timeline if t["kind"] == "card"]
     srt = d / "final.srt"
@@ -432,6 +443,8 @@ def main():
             if not program.is_file():
                 sys.exit(f"updated final.srt, but {program} is missing; run a full render to re-burn final_subs.mp4")
             _, norm = measure_loudnorm(program)
+            if "bleep_db" in summary:  # older renders have the tone in program_raw.mkv already
+                norm = add_bleeps(norm, summary["bleeps_out"])
             write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, timeline, words_out, caption_y)
         if "--clean-work" in sys.argv:
             n = clean_work(work)
@@ -486,17 +499,21 @@ def main():
 
     # Two-pass loudness on the joined program.
     m, norm = measure_loudnorm(program)
+    bleeps_out = [b for t in timeline for b in t.get("bleeps_out", [])]
+    norm = add_bleeps(norm, bleeps_out)
     run(["ffmpeg", "-v", "error", "-y", "-i", str(program), "-af", norm, *enc, str(d / "final.mp4")])
 
     words_out = collect_words(timeline, transcripts, transcript_src, corrections, edl.get("bleeps", []))
     write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, timeline, words_out, caption_y)
 
+    # The editor timeline uses the recordings at their own level, so its tone is set against that.
+    raw_db = min(BLEEP_DB + max(float(m["input_i"]), -70) - TARGET_LUFS, -3)
     bleep_wav = work / "bleep.wav"
-    run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=f={BLEEP_HZ}:r=48000:d=2",
-         "-af", "volume=0.2", "-ac", "2", str(bleep_wav)])
+    run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc='{tone(raw_db)}':s=48000:d=2",
+         "-ac", "2", str(bleep_wav)])
     summary = {"duration": cursor, "fps": fps, "timeline": timeline,
                "cuts": [t["out_start"] for t in timeline[1:]],
-               "bleeps_out": [b for t in timeline for b in t.get("bleeps_out", [])],
+               "bleeps_out": bleeps_out, "bleep_db": BLEEP_DB,
                "cue_midpoints": subtitles.cue_midpoints(words_out), "caption_y": caption_y,
                "bleep_wav": str(bleep_wav), "loudness_in": m["input_i"]}
     (work / "render.json").write_text(json.dumps(summary, indent=2))
