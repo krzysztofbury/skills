@@ -344,6 +344,8 @@ def add_bleeps(norm, windows):
     """The loudness filter, then the tone in each muted window. Mixed in before the loudness pass,
     the tone would be raised or lowered with the speech: too quiet in an already loud recording."""
     wave = tone(BLEEP_DB)
+    if windows:  # loudnorm can send its last 3 s as one frame, and enable is checked once per frame
+        norm += ",asetnsamples=n=1024:p=0"
     for a, b in windows:
         # enable works per audio frame, so it opens early and the expression sets the exact edges
         norm += (f",aeval=exprs='if(between(t,{a:.3f},{b:.3f}),{wave},val(ch))':c=same:"
@@ -507,10 +509,10 @@ def main():
     write_and_burn_subs(d, edl, brand, cfg, short, w, h, program, norm, enc, timeline, words_out, caption_y)
 
     # The editor timeline uses the recordings at their own level, so its tone is set against that.
-    raw_db = min(BLEEP_DB + max(float(m["input_i"]), -70) - TARGET_LUFS, -3)
+    raw_db = min(BLEEP_DB + float(m["input_i"]) - TARGET_LUFS, -3)
     bleep_wav = work / "bleep.wav"
-    run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc='{tone(raw_db)}':s=48000:d=2",
-         "-ac", "2", str(bleep_wav)])
+    run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc='{tone(raw_db)}|{tone(raw_db)}':s=48000:d=2",
+         str(bleep_wav)])
     summary = {"duration": cursor, "fps": fps, "timeline": timeline,
                "cuts": [t["out_start"] for t in timeline[1:]],
                "bleeps_out": bleeps_out, "bleep_db": BLEEP_DB,
