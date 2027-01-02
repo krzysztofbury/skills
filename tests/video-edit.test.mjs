@@ -207,6 +207,27 @@ test('video-edit render.py writes final.otio with another python3 on PATH when i
   assert.match(noRender.stderr, /missing .*render\.json; run a full render first/);
 });
 
+test('video-edit words.py moves a word start out of the silence it lies in and keeps words clear of measured pauses', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'video-edit-words-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const word = (start, end) => ({ start, end, word: ' word' });
+  const transcript = join(dir, 'a.json');
+  writeFileSync(transcript, JSON.stringify({ segments: [{ words: [
+    word(1.0, 2.0), word(2.0, 3.0), word(3.0, 4.0), word(5.0, 5.6), word(6.0, 6.1),
+  ] }] }));
+  writeFileSync(join(dir, 'a.pauses'), '1.5 2.4\n3.8 4.5\n5.9 6.5\n');
+  const code = 'import json, sys; sys.path.insert(0, sys.argv[1]); import words; print(json.dumps([[w["start"], w["end"]] for w in words.load_words(sys.argv[2])]))';
+  const res = spawnSync('python3', ['-B', '-c', code, dirname(renderPy), transcript], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(JSON.parse(res.stdout), [
+    [1.0, 1.5], // ends where the silence begins
+    [2.4, 3.0], // starts well inside the silence, so it starts after it
+    [3.0, 3.8],
+    [5.0, 5.6], // no silence near it
+    [6.0, 6.1], // wholly inside a silence: left alone
+  ]);
+});
+
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 test('video-edit verify.py reads a steady tone as steady when the window is not a whole number of steps', { skip: !hasFfmpeg && 'needs ffmpeg' }, (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'video-edit-rms-test-'));

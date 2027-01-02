@@ -25,9 +25,9 @@ def load_words(transcript):
     pauses = load_pauses(transcript)
     if not pauses:
         return words
-    starts = [p[0] for p in pauses]
+    ends = [p[1] for p in pauses]
     for w in words:
-        i = bisect.bisect_left(starts, w["start"] - EDGE)
+        i = bisect.bisect_right(ends, w["start"])  # the first silence not over before the word
         while i < len(pauses) and pauses[i][0] < w["end"]:
             s, e = pauses[i]
             if s - w["start"] <= EDGE and e < w["end"]:

@@ -5,6 +5,16 @@ to `main` is released as a new [semantic version](https://semver.org/); the
 section for that version becomes the GitHub release notes. See
 [RELEASE.md](RELEASE.md).
 
+## [7.6.3] - 2027-01-02
+
+### Fixed
+
+- `video-edit`: a word that Whisper starts well inside a measured pause now
+  starts where the pause ends, so `jumpcut` removes pauses it missed before and
+  subtitles appear with the voice. `transcribe.sh` measures pauses on the first
+  audio track, the one `render.py` uses. Rendering an older project again can
+  move its cuts slightly.
+
 ## [7.6.2] - 2027-01-01
 
 ### Changed

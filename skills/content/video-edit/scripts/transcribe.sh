@@ -43,10 +43,10 @@ if ((${#todo[@]})); then
 fi
 
 # Whisper often runs word timestamps together and hides real pauses, so measure
-# them from the audio as well.
+# them from the audio as well, on the first track, which render.py uses.
 for v in "$@"; do
   p=$out/$(basename "${v%.*}").pauses
   [[ -s $p ]] && continue
-  ffmpeg -nostdin -hide_banner -nostats -i "$v" -vn -af silencedetect=noise=-38dB:d=0.18 -f null - 2>&1 |
+  ffmpeg -nostdin -hide_banner -nostats -i "$v" -map 0:a:0 -af silencedetect=noise=-38dB:d=0.18 -f null - 2>&1 |
     awk '/silence_start/ {s = $NF} /silence_end/ {print s, $5}' > "$p"
 done
