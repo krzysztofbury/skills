@@ -230,6 +230,47 @@ test('video-edit words.py moves a word start out of the silence it lies in and k
 });
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+test('video-edit render.py gives every bleep the same level in quiet, loud and peaky recordings, up to the end', { skip: !hasFfmpeg && 'needs ffmpeg' }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'video-edit-bleep-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ffmpeg = (...args) => spawnSync('ffmpeg', ['-nostdin', '-hide_banner', ...args], { encoding: 'utf8' });
+  const level = (file, from, band = 'bandpass=f=1000:w=50,') => Number(ffmpeg('-ss', from, '-t', '0.6', '-i', file, '-af', `${band}astats`, '-f', 'null', '-')
+    .stderr.match(/Overall[\s\S]*?RMS level dB: (-?[\d.]+|-inf)/)[1].replace('inf', 'Infinity'));
+  const noise = (amplitude) => `anoisesrc=a=${amplitude}:c=pink:r=48000:seed=1`;
+  // Short loud clicks over quiet noise: too much peak for a plain gain, so loudnorm works dynamically.
+  const sounds = { quiet: noise(0.02), loud: noise(0.5), peaky: `${noise(0.02)},aeval='if(lt(mod(t,1),0.002),0.9,val(0))'` };
+  for (const [name, sound] of Object.entries(sounds)) {
+    const proj = join(dir, name);
+    mkdirSync(proj);
+    const src = join(proj, 'take.mkv');
+    const made = ffmpeg('-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:r=25', '-f', 'lavfi', '-i', sound, '-t', '8', '-c:a', 'pcm_s16le', src);
+    assert.equal(made.status, 0, made.stderr);
+    const edl = join(proj, 'edl.json');
+    writeFileSync(edl, JSON.stringify({
+      name: 'demo', language: 'en', fps: 25, width: 64, height: 64, subtitles: false, sources: { a: src },
+      segments: [{ source: 'a', start: 0, end: 8 }],
+      bleeps: [{ source: 'a', start: 2, end: 3 }, { source: 'a', start: 6.8, end: 7.8 }],
+    }));
+    const res = spawnSync('python3', ['-B', renderPy, edl], { encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stderr);
+    for (const from of ['2.2', '7.0']) {
+      const db = level(join(proj, 'final.mp4'), from);
+      assert.ok(Math.abs(db + 20) < 2, `${name}: bleep at ${from} s has ${db} dB, not near -20`);
+    }
+    // In the editor the recording keeps its own level, and the tone keeps its distance to it.
+    const { loudness_in: loudness } = JSON.parse(readFileSync(join(proj, 'work/render.json'), 'utf8'));
+    const wav = level(join(proj, 'work/bleep.wav'), '0', '');
+    assert.ok(Math.abs(wav - Math.min(Number(loudness) - 6, -3)) < 0.5, `${name}: bleep.wav has ${wav} dB for a recording at ${loudness} LUFS`);
+  }
+});
+
+test('video-edit verify.py measures the pieces of a bleep that a cut split as one window', () => {
+  const code = 'import json, sys; sys.path.insert(0, sys.argv[1]); import verify; print(json.dumps(verify.merged([[5.0, 5.5], [1.0, 1.1], [1.1, 1.3], [5.2, 5.4]])))';
+  const res = spawnSync('python3', ['-B', '-c', code, dirname(renderPy)], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(JSON.parse(res.stdout), [[1.0, 1.3], [5.0, 5.5]]);
+});
+
 test('video-edit verify.py reads a steady tone as steady when the window is not a whole number of steps', { skip: !hasFfmpeg && 'needs ffmpeg' }, (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'video-edit-rms-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

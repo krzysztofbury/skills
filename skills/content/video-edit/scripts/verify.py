@@ -50,6 +50,17 @@ def air(src, t, direction, span=0.4):
     return run * 0.01
 
 
+def merged(windows):
+    """Bleep windows that touch or overlap as one: a cut inside a bleep splits it into pieces too short to measure."""
+    out = []
+    for a, b in sorted(windows):
+        if out and a <= out[-1][1] + 0.001:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+
 def flash_frames(path):
     """Frames that differ sharply from both neighbours while the frames around them are steady:
     a single wrong frame, not motion or a cut (a cut changes once, a flash twice)."""
@@ -117,7 +128,7 @@ def main():
     if not tight:
         print(f"PASS  cut air: every cut keeps {MIN_AIR * 1000:.0f} ms of quiet each side")
 
-    for a, b in r["bleeps_out"]:
+    for a, b in merged(r["bleeps_out"]):
         inner_start, inner = a + 0.05, max(b - a - 0.1, 0.1)
         tone = rms_steps(final, inner_start, inner, BLEEP_BAND)
         # Notch the tone out and see what is left. A notch rings for ~100 ms while it
@@ -125,8 +136,10 @@ def main():
         voice = rms_steps(final, inner_start, inner, ",".join([NOTCH] * 3))[1:]
         check(tone and min(tone) > -30, f"bleep tone {a:.2f}-{b:.2f}s",
               f"1 kHz band min {min(tone, default=float('-inf')):.1f} dB")
-        check(voice and max(voice) < -45, f"speech muted {a:.2f}-{b:.2f}s",
-              f"rest of spectrum max {max(voice, default=float('-inf')):.1f} dB")
+        if voice:
+            check(max(voice) < -45, f"speech muted {a:.2f}-{b:.2f}s", f"rest of spectrum max {max(voice):.1f} dB")
+        else:
+            print(f"LISTEN  {a:6.2f}s: bleep too short to measure whether the speech under it is muted")
     # A tone anywhere else means a bleep landed in the wrong place. A pure tone
     # puts nearly all its energy in the 1 kHz band; speech spreads across the
     # spectrum. Flag steps where the band carries almost everything, at any level.
