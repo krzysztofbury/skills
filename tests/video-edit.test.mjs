@@ -213,9 +213,9 @@ test('video-edit words.py moves a word start out of the silence it lies in and k
   const word = (start, end) => ({ start, end, word: ' word' });
   const transcript = join(dir, 'a.json');
   writeFileSync(transcript, JSON.stringify({ segments: [{ words: [
-    word(1.0, 2.0), word(2.0, 3.0), word(3.0, 4.0), word(5.0, 5.6), word(6.0, 6.1),
+    word(1.0, 2.0), word(2.0, 3.0), word(3.0, 4.0), word(5.0, 5.6), word(6.0, 6.1), word(7.6, 8.9),
   ] }] }));
-  writeFileSync(join(dir, 'a.pauses'), '1.5 2.4\n3.8 4.5\n5.9 6.5\n');
+  writeFileSync(join(dir, 'a.pauses'), '1.5 2.4\n3.8 4.5\n5.9 6.5\n7.0 8.0\n8.12 8.35\n');
   const code = 'import json, sys; sys.path.insert(0, sys.argv[1]); import words; print(json.dumps([[w["start"], w["end"]] for w in words.load_words(sys.argv[2])]))';
   const res = spawnSync('python3', ['-B', '-c', code, dirname(renderPy), transcript], { encoding: 'utf8' });
   assert.equal(res.status, 0, res.stderr);
@@ -225,6 +225,7 @@ test('video-edit words.py moves a word start out of the silence it lies in and k
     [3.0, 3.8],
     [5.0, 5.6], // no silence near it
     [6.0, 6.1], // wholly inside a silence: left alone
+    [8.0, 8.9], // the short sound between two silences stays in the word
   ]);
 });
 

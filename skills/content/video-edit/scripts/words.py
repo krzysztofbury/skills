@@ -27,10 +27,11 @@ def load_words(transcript):
         return words
     ends = [p[1] for p in pauses]
     for w in words:
+        begin = w["start"]  # a sound between two silences stays: only the first one moves the start
         i = bisect.bisect_right(ends, w["start"])  # the first silence not over before the word
         while i < len(pauses) and pauses[i][0] < w["end"]:
             s, e = pauses[i]
-            if s - w["start"] <= EDGE and e < w["end"]:
+            if s - begin <= EDGE and e < w["end"]:
                 w["start"] = e  # silence at the start of the word
             elif w["end"] - e <= EDGE and s > w["start"]:
                 w["end"] = s    # silence at the end of the word
