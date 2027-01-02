@@ -15,7 +15,9 @@ The JSON has {"language", "engine", "segments": [{"start", "end", "text",
 confidence per word. --terms names words to expect (products, technical terms).
 """
 import argparse
+import contextlib
 import ctypes
+import fcntl
 import gzip
 import json
 import os
@@ -42,12 +44,20 @@ def run(args, **kw):
     return subprocess.run([str(a) for a in args], check=True, **kw)
 
 
+@contextlib.contextmanager
+def setup_lock(root):
+    """One setup at a time: a second first run waits and then finds everything there."""
+    root.mkdir(parents=True, exist_ok=True)
+    with open(root / ".lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
 def checkout(root):
     """Source and model list at COMMIT; model files stay on the server until asked for."""
     repo = root / "repo"
     if (repo / "models.json").is_file():
         return repo
-    root.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="repo.", dir=root))
     try:
         run(["git", "init", "-q", tmp])
@@ -70,8 +80,10 @@ def build(root):
             sys.exit(f"missing {tool}: {hint}")
     repo = checkout(root)
     print("building TinyASR (once)", file=sys.stderr)
-    run(["cargo", "rustc", "-q", "--release", "--lib", "--features", "c-api", "--crate-type", "cdylib",
-         "--target-dir", repo / "target"], cwd=repo)
+    # Offline: TinyASR has no crate dependencies, and a new COMMIT must not add one unseen.
+    run(["cargo", "rustc", "-q", "--offline", "--release", "--lib", "--features", "c-api", "--crate-type", "cdylib",
+         "--target-dir", repo / "target"], cwd=repo,
+        env={k: v for k, v in os.environ.items() if k != "CARGO_BUILD_TARGET"})
     part = lib.with_suffix(".part")
     shutil.copy2(repo / "target" / "release" / LIBRARY, part)
     part.replace(lib)
@@ -128,6 +140,15 @@ def load(root):
     return lib
 
 
+def ready(*names):
+    """The library and the model files of these languages, built and fetched when missing."""
+    root = home()
+    with setup_lock(root):
+        lib = load(root)
+        version = lib.tinyasr_version()
+        return lib, [model(root, name, version) for name in names]
+
+
 def segment(piece):
     """One recognized piece as a segment; a "join" word belongs to the word before it."""
     words = []
@@ -144,12 +165,9 @@ def segment(piece):
 
 
 def transcribe(language, media, terms=""):
-    root = home()
-    lib = load(root)
-    version = lib.tinyasr_version()
+    lib, (speech, voice) = ready(language, "silero-vad")
     err = ctypes.create_string_buffer(512)
-    models = lib.tinyasr_load_file(os.fsencode(model(root, language, version)),
-                                   os.fsencode(model(root, "silero-vad", version)), err, len(err))
+    models = lib.tinyasr_load_file(os.fsencode(speech), os.fsencode(voice), err, len(err))
     if not models:
         sys.exit(f"TinyASR could not load its model: {err.value.decode()}")
     lib.tinyasr_set_threads(models, min(4, os.cpu_count() or 1))
@@ -164,8 +182,9 @@ def transcribe(language, media, terms=""):
         while (piece := lib.tinyasr_file_next(f)) is not None:
             segments.append(segment(json.loads(piece)))
 
-    audio = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-i", str(media), "-vn", "-ac", "1",
-                              "-ar", str(RATE), "-f", "f32le", "-"], stdout=subprocess.PIPE)
+    # The first audio track, which is the one render.py uses.
+    audio = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-i", str(media), "-map", "0:a:0",
+                              "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"], stdout=subprocess.PIPE)
     while chunk := audio.stdout.read(CHUNK):
         lib.tinyasr_file_push(f, chunk, len(chunk) // 4)
         drain()
@@ -185,18 +204,15 @@ def main():
     ap.add_argument("args", nargs="*")
     a = ap.parse_args()
     if a.setup:
-        root = home()
-        version = load(root).tinyasr_version()
-        for name in ["silero-vad", *a.args]:
-            model(root, name, version)
-        print(f"TinyASR ready: {root}")
+        ready("silero-vad", *a.args)
+        print(f"TinyASR ready: {home()}")
         return
     if len(a.args) != 3:
         ap.error("expected <language> <out.json> <media>")
     language, out, media = a.args
     result = transcribe(language, media, a.terms)
     if not result["segments"]:
-        sys.exit(f"no speech found in {media}")
+        print(f"no speech found in {media}: empty transcript", file=sys.stderr)
     part = Path(out + ".part")
     part.write_text(json.dumps(result, ensure_ascii=False, indent=1))
     part.replace(out)

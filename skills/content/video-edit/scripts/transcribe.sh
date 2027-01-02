@@ -10,7 +10,8 @@
 # every video with "terms": ["Postgres", "vacuum"]. VIDEO_EDIT_TERMS="name, name"
 # adds the words of this project. Both only help recognition; check them anyway.
 # Writes <out_dir>/<video stem>.json and skips sources already transcribed;
-# delete the file to transcribe again, for example with other terms.
+# delete the file to transcribe again, for example with other terms. A source that
+# fails is named, the others are still done, and the exit code is 1.
 # Also writes <out_dir>/<video stem>.pauses: silences measured from the audio,
 # one "start end" line each, which pack_transcript.py shows as cut points.
 set -euo pipefail
@@ -33,21 +34,21 @@ fi
 mkdir -p "$out"
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+failed=0
 for v in "$@"; do
   stem=$(basename "${v%.*}")
   if [[ -s $out/$stem.json ]]; then
     echo "cached: $stem"
-  else
-    python3 -B "$here/tinyasr.py" --terms="$terms" -- "$lang" "$out/$stem.json" "$v" ||
-      { echo "transcription failed: $v" >&2; exit 1; }
+  elif ! python3 -B "$here/tinyasr.py" --terms="$terms" -- "$lang" "$out/$stem.json" "$v"; then
+    echo "transcription failed: $v" >&2
+    failed=1
+    continue
   fi
-done
-
-# Word times can still cover a short silence, so measure the pauses from the
-# audio as well.
-for v in "$@"; do
-  p=$out/$(basename "${v%.*}").pauses
+  # Word times can still cover a short silence, so measure the pauses from the
+  # same audio track as well.
+  p=$out/$stem.pauses
   [[ -s $p ]] && continue
-  ffmpeg -nostdin -hide_banner -nostats -i "$v" -vn -af silencedetect=noise=-38dB:d=0.18 -f null - 2>&1 |
+  ffmpeg -nostdin -hide_banner -nostats -i "$v" -map 0:a:0 -af silencedetect=noise=-38dB:d=0.18 -f null - 2>&1 |
     awk '/silence_start/ {s = $NF} /silence_end/ {print s, $5}' > "$p"
 done
+exit "$failed"

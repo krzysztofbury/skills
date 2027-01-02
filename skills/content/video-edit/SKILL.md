@@ -228,11 +228,10 @@ measured crops, template EDLs and the rules above). Review every
 `~/.config/video-edit/brand.json`, else a neutral default) sets `accent`,
 `text`, `background` (hex), `font` (a Google Fonts family), `logo` (path
 relative to the profile), `header_html` (markup before the header topic, `<b>`
-uses the accent), `url` (end card), `languages` (allowed codes), `terms` (words to
-expect in every recording), `canvas`
-(background of a vertical short) and `mark` (the logo without words, in
-colours that read on `canvas`, for the header row of a short). See
-`brand.example.json`.
+uses the accent), `url` (end card), `languages` (allowed codes), `terms` (words
+to expect in every recording), `canvas` (background of a vertical short) and
+`mark` (the logo without words, in colours that read on `canvas`, for the header
+row of a short). See `brand.example.json`.
 
 Nothing from the brand is baked in by hand, so a rebrand is a loop: change
 `brand.json`, then re-render and verify every EDL of the series.
@@ -285,8 +284,10 @@ the transcript alone is unreliable; look for short gaps and check them with
 
 ffmpeg, ImageMagick, Noto Sans, Node 22+ (for `npx hyperframes@0.8.168`, which
 uses headless Chrome), `jq`, and for speech recognition git and
-[Rust](https://rustup.rs): `python3 scripts/tinyasr.py --setup en pl` builds
-[TinyASR](https://github.com/dkaraush/tinyasr) (Apache-2.0) from a pinned commit
-and fetches the models of the languages you name, about 30 to 40 MB each. The
-first transcription does the same when you skip this step. It runs on the
-processor, offline once set up. Optional: `opentimelineio` for the editor timeline.
+[Rust](https://rustup.rs) 1.85 or newer: `python3 scripts/tinyasr.py --setup en
+pl` builds [TinyASR](https://github.com/dkaraush/tinyasr) (Apache-2.0) from a
+pinned commit and fetches the models of the languages you name, about 30 to 40
+MB each. The first transcription does the same when you skip this step. It runs
+on the processor, offline once set up. The pin fixes which code is built and run
+with your rights; it does not vouch for that code. Optional: `opentimelineio`
+for the editor timeline.

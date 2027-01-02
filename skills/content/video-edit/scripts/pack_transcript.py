@@ -8,12 +8,12 @@ are trimmed with the measured pauses (<stem>.pauses from transcribe.sh, see
 words.py). A transcript from TinyASR has no confidence per word: the header says
 so, and names, numbers and technical terms need a check against the recording.
 In older transcripts from Whisper, words under --low confidence are marked (?)
-and need a human ear before they go into subtitles. Lines are flagged <REF> when they point elsewhere
-("previous video", "later in the video"), which breaks a standalone short, and
-<REPEAT> when a word or two repeat four or more times, a stutter
-or speech invented over silence or music, often at the end of a recording. Read this
-instead of watching the footage; pull frames with timeline_view.py only where a
-cut decision needs a look.
+and need a human ear before they go into subtitles. Lines are flagged <REF> when
+they point elsewhere ("previous video", "later in the video"), which breaks a
+standalone short, and <REPEAT> when a word or two repeat four or more times, a
+stutter or speech invented over silence or music, often at the end of a
+recording. Read this instead of watching the footage; pull frames with
+timeline_view.py only where a cut decision needs a look.
 """
 import argparse
 import re

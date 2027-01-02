@@ -14,15 +14,22 @@ section for that version becomes the GitHub release notes. See
   words at pauses more exactly, so cuts are cleaner. It hears technical terms
   less well, above all those of one language inside speech in another, and gives
   no confidence per word, so read names, numbers and terms before they go into
-  subtitles. To update: install git and [Rust](https://rustup.rs), then run
-  `python3 scripts/tinyasr.py --setup en pl` in the skill's directory with your
-  languages. Existing transcripts keep working. `whisper-ctranslate2` is no
+  subtitles. To update: install git and [Rust](https://rustup.rs) 1.85 or
+  newer, then run `python3 scripts/tinyasr.py --setup en pl` in the skill's
+  directory with your languages. Existing transcripts keep working. `whisper-ctranslate2` is no
   longer used.
 
 ### Added
 
 - `video-edit`: `VIDEO_EDIT_TERMS` and the brand profile's `terms` name words
   to expect in a recording.
+
+### Fixed
+
+- `video-edit`: a word that starts inside a measured silence now starts after
+  it, in older transcripts too. `transcribe.sh` measures pauses on the first
+  audio track, the one `render.py` uses, and goes on with the other sources
+  when one fails.
 
 ## [7.6.2] - 2027-01-01
 

@@ -228,7 +228,7 @@ test('video-edit tinyasr.py picks models by the upstream version rule and glues 
   assert.equal(empty, null);
 });
 
-test('video-edit transcribe.sh passes the project and brand terms, keeps finished transcripts and stops on a failure', (t) => {
+test('video-edit transcribe.sh passes the project and brand terms, keeps finished transcripts and goes on after a failure', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'video-edit-transcribe-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const binDir = join(dir, 'bin');
@@ -259,9 +259,10 @@ test('video-edit transcribe.sh passes the project and brand terms, keeps finishe
     `--terms=Postgres, index scan|--|en|${out}/two.json|/v/two.mp4|`,
   ]);
 
-  const failed = transcribe({}, 'en', out, '/v/bad.mp4');
+  const failed = transcribe({}, 'en', out, '/v/two.mp4', '/v/bad.mp4', '/v/last.mp4');
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /transcription failed: \/v\/bad\.mp4/);
+  assert.deepEqual(['last.json', 'last.pauses', 'bad.json', 'bad.pauses'].map((f) => existsSync(join(out, f))), [true, true, false, false]);
   const language = transcribe({}, 'pl', out, '/v/three.mp4');
   assert.equal(language.status, 2);
   assert.match(language.stderr, /language pl not allowed/);
@@ -274,13 +275,23 @@ test('video-edit words.py stretches a word without length up to the next word or
   const transcript = join(dir, 'a.json');
   writeFileSync(transcript, JSON.stringify({ segments: [{ words: [
     word(1.0, 1.04, 'jest'), word(1.2, 1.9, 'next'), word(2.0, 2.04, 'programme'), word(3.0, 3.04, '72'), word(5.0, 5.6, 'end'),
+    word(6.0, 6.6, '2024'), word(7.1, 7.5, 'we'), word(8.0, 8.04, 'after'), word(9.0, 9.04, 'inside'),
   ] }] }));
-  writeFileSync(join(dir, 'a.pauses'), '2.3 2.95\n');
+  writeFileSync(join(dir, 'a.pauses'), '2.3 2.95\n6.55 6.9\n7.7 8.02\n8.9 9.5\n');
   const code = 'import json, sys; sys.path.insert(0, sys.argv[1]); import words; print(json.dumps([[w["start"], round(w["end"], 2)] for w in words.load_words(sys.argv[2])]))';
   const res = spawnSync('python3', ['-B', '-c', code, dirname(renderPy), transcript], { encoding: 'utf8' });
   assert.equal(res.status, 0, res.stderr);
-  // Up to the next word, untouched, up to the silence, by its digits, untouched.
-  assert.deepEqual(JSON.parse(res.stdout), [[1.0, 1.2], [1.2, 1.9], [2.0, 2.3], [3.0, 3.56], [5.0, 5.6]]);
+  assert.deepEqual(JSON.parse(res.stdout), [
+    [1.0, 1.2], // up to the next word
+    [1.2, 1.9], // long enough already
+    [2.0, 2.3], // up to the silence
+    [3.0, 3.56], // by its digits
+    [5.0, 5.6],
+    [6.0, 6.55], // a silence that starts inside the word still ends it
+    [7.1, 7.5],
+    [8.02, 8.35], // starts as the silence before it ends
+    [9.0, 9.04], // starts well inside a silence: left alone
+  ]);
 });
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;

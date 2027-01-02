@@ -25,7 +25,7 @@ def load_pauses(transcript):
 
 def stretch(words, pauses):
     """Give a word with too little time for its letters a plausible end."""
-    starts = [p[0] for p in pauses]
+    ends = [p[1] for p in pauses]
     for i, w in enumerate(words):
         letters = sum(4 if c.isdigit() else c.isalpha() for c in w["word"])
         end = w["start"] + PACE * letters
@@ -33,7 +33,8 @@ def stretch(words, pauses):
             continue
         if i + 1 < len(words):
             end = min(end, words[i + 1]["start"])
-        quiet = bisect.bisect_left(starts, w["end"])
+        # A silence that ends just after the word's start lies before the word; the next one is the limit.
+        quiet = bisect.bisect_right(ends, w["start"] + EDGE)
         if quiet < len(pauses):
             end = min(end, pauses[quiet][0])
         w["end"] = max(w["end"], end)
@@ -47,9 +48,9 @@ def load_words(transcript):
     stretch(words, pauses or [])
     if not pauses:
         return words
-    starts = [p[0] for p in pauses]
+    ends = [p[1] for p in pauses]
     for w in words:
-        i = bisect.bisect_left(starts, w["start"] - EDGE)
+        i = bisect.bisect_right(ends, w["start"])
         while i < len(pauses) and pauses[i][0] < w["end"]:
             s, e = pauses[i]
             if s - w["start"] <= EDGE and e < w["end"]:
