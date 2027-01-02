@@ -47,9 +47,14 @@ def run(args, **kw):
 @contextlib.contextmanager
 def setup_lock(root):
     """One setup at a time: a second first run waits and then finds everything there."""
-    root.mkdir(parents=True, exist_ok=True)
-    with open(root / ".lock", "w") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        lock = open(root / ".lock", "w")
+    except OSError:  # read-only, as in a sandbox: what is installed still works
+        lock = contextlib.nullcontext()
+    with lock as f:
+        if f:
+            fcntl.flock(f, fcntl.LOCK_EX)
         yield
 
 
@@ -223,3 +228,5 @@ if __name__ == "__main__":
         main()
     except subprocess.CalledProcessError as e:
         sys.exit(f"failed: {' '.join(e.cmd)}")
+    except OSError as e:
+        sys.exit(f"failed: {e}")

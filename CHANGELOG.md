@@ -16,8 +16,8 @@ section for that version becomes the GitHub release notes. See
   no confidence per word, so read names, numbers and terms before they go into
   subtitles. To update: install git and [Rust](https://rustup.rs) 1.85 or
   newer, then run `python3 scripts/tinyasr.py --setup en pl` in the skill's
-  directory with your languages. Existing transcripts keep working. `whisper-ctranslate2` is no
-  longer used.
+  directory with your languages. Existing transcripts keep working.
+  `whisper-ctranslate2` is no longer used.
 
 ### Added
 
